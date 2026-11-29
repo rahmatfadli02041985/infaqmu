@@ -549,6 +549,9 @@ function renderTakziahView() {
                             Unduh CSV
                         </button>
                     ` : ''}
+                    <button type="button" onclick="printTakziahReport()" class="px-3 py-1.5 rounded-xl bg-sky-700 hover:bg-sky-800 text-white text-xs font-bold shadow-sm">
+                        Cetak Laporan / PDF
+                    </button>
                 </div>
             </div>
 
@@ -1132,4 +1135,92 @@ function exportTakziahCSV() {
     a.href = URL.createObjectURL(blob);
     a.download = 'Rekap_Iuran_Takziah_INFAQMU.csv';
     a.click();
+}
+
+function printTakziahReport() {
+    const nominal = Number(takziahState.nominalPerMusibah) || 10000;
+    const events = takziahState.events || [];
+    const members = takziahState.members || [];
+    const totalDuePerMember = events.length * nominal;
+    const eventTotals = Array(events.length).fill(0);
+    let grandTotalPaid = 0;
+    let grandTotalDue = 0;
+
+    const rowsHtml = members.map((member, memberIndex) => {
+        const displayEvents = [...events].sort((eventA, eventB) => {
+            const amountA = Number(member.payments?.[eventA.id]) || 0;
+            const amountB = Number(member.payments?.[eventB.id]) || 0;
+            const paidA = amountA > 0;
+            const paidB = amountB > 0;
+            if (paidA !== paidB) return paidA ? -1 : 1;
+            if (paidA && paidB) {
+                const dateA = normalizeTakziahPaymentDate(member.paymentDates?.[eventA.id]);
+                const dateB = normalizeTakziahPaymentDate(member.paymentDates?.[eventB.id]);
+                if (dateA && dateB && dateA !== dateB) return dateA.localeCompare(dateB);
+                if (dateA && !dateB) return -1;
+                if (!dateA && dateB) return 1;
+            }
+            return events.indexOf(eventA) - events.indexOf(eventB);
+        });
+
+        const paidTotal = events.reduce((sum, event) => sum + (Number(member.payments?.[event.id]) || 0), 0);
+        const remaining = Math.max(0, totalDuePerMember - paidTotal);
+        const paymentCells = displayEvents.map((event, eventIndex) => {
+            const amount = Number(member.payments?.[event.id]) || 0;
+            eventTotals[eventIndex] += amount;
+            const rawDate = member.paymentDates?.[event.id];
+            const dateText = amount > 0 && rawDate ? `<small>${escapeHtml(rawDate.includes('-') ? formatDateIndo(rawDate) : rawDate)}</small>` : '';
+            return `<td class="amount">${formatRupiahCompactNoSpace(amount)}${dateText}</td>`;
+        }).join('');
+
+        grandTotalPaid += paidTotal;
+        grandTotalDue += remaining;
+        const status = getTakziahKeteranganAndCount(remaining, nominal).text;
+        return `<tr><td>${memberIndex + 1}</td><td class="member">${escapeHtml(member.name)}</td>${paymentCells}<td class="amount total">${formatRupiahCompactNoSpace(paidTotal)}</td><td class="amount">${formatRupiahCompactNoSpace(remaining)}</td><td>${escapeHtml(status)}</td></tr>`;
+    }).join('');
+
+    const headers = events.map(event => `<th>${escapeHtml(event.label)}</th>`).join('');
+    const eventTotalsHtml = eventTotals.map(total => `<td class="amount total">${formatRupiahCompactNoSpace(total)}</td>`).join('');
+    const printedAt = new Intl.DateTimeFormat('id-ID', { dateStyle: 'long' }).format(new Date());
+    const printWindow = window.open('', '_blank');
+    if (!printWindow) {
+        showToast('Jendela cetak diblokir browser. Izinkan pop-up untuk membuat PDF laporan.', 'error');
+        return;
+    }
+
+    printWindow.document.open();
+    printWindow.document.write(`<!doctype html>
+        <html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+        <title>Laporan Iuran Takziah INFAQMU</title>
+        <style>
+            @page { size: A3 landscape; margin: 10mm; }
+            * { box-sizing: border-box; }
+            body { margin: 0; color: #0f172a; font: 10px Arial, sans-serif; }
+            h1 { margin: 0 0 4px; font-size: 20px; }
+            .meta { margin: 0 0 12px; color: #475569; font-size: 11px; }
+            table { width: 100%; border-collapse: collapse; table-layout: auto; }
+            th, td { border: 1px solid #334155; padding: 5px 4px; vertical-align: middle; }
+            thead { display: table-header-group; }
+            th { background: #fde9c9; text-align: center; font-weight: 700; }
+            td { text-align: center; }
+            td.member { min-width: 130px; text-align: left; font-weight: 700; }
+            td.amount { white-space: nowrap; text-align: right; }
+            td.total { font-weight: 700; }
+            small { display: block; margin-top: 2px; color: #475569; font-size: 8px; }
+            tfoot td { background: #f1f5f9; font-weight: 700; }
+            tr { break-inside: avoid; }
+            @media screen { body { padding: 20px; } .toolbar { margin-bottom: 12px; } .toolbar button { padding: 8px 14px; } }
+            @media print { .toolbar { display: none; } }
+        </style></head><body>
+        <div class="toolbar"><button onclick="window.print()">Cetak / Simpan sebagai PDF</button></div>
+        <h1>Laporan Iuran Takziah Anggota</h1>
+        <p class="meta">INFAQMU • Iuran per musibah: ${formatRupiahCompactNoSpace(nominal)} • ${members.length} anggota • ${events.length} kejadian musibah • Dicetak ${printedAt}</p>
+        <table><thead><tr><th>No</th><th>Nama Anggota</th>${headers}<th>Total Bayar</th><th>Tunggakan</th><th>Keterangan</th></tr></thead>
+        <tbody>${rowsHtml || `<tr><td colspan="${events.length + 5}">Belum ada data anggota.</td></tr>`}</tbody>
+        <tfoot><tr><td colspan="2">Total</td>${eventTotalsHtml}<td class="amount">${formatRupiahCompactNoSpace(grandTotalPaid)}</td><td class="amount">${formatRupiahCompactNoSpace(grandTotalDue)}</td><td></td></tr></tfoot></table>
+        </body></html>`);
+    printWindow.document.close();
+    printWindow.focus();
+    printWindow.onafterprint = () => printWindow.close();
+    printWindow.setTimeout(() => printWindow.print(), 300);
 }

@@ -350,10 +350,11 @@ function verifyAndUnlock(enteredPin) {
     }
 
     if (enteredPin === appSettings.adminPin) {
-        logAdminActivity('Login Berhasil', 'Admin berhasil masuk ke sistem menggunakan PIN');
         grantAccess('admin');
+        logAdminActivity('Login Berhasil', 'Admin berhasil masuk ke sistem menggunakan PIN', 'success');
     } else if (enteredPin === appSettings.viewerPin) {
         grantAccess('viewer');
+        logAdminActivity('Login Berhasil', 'Pengguna jamaah berhasil masuk ke sistem menggunakan PIN', 'success');
     } else {
         errorEl.textContent = 'Kode PIN 6 digit salah. Silakan coba lagi.';
         errorEl.classList.remove('hidden');
@@ -1930,6 +1931,78 @@ function showToast(message, type = 'info') {
 // SISTEM LOG AKTIVITAS ADMIN (AUDIT TRAIL)
 // =====================================================================
 
+let activityLogIpPromise = null;
+let activityLogCloudSaveQueue = Promise.resolve();
+
+async function getActivityLogDevice() {
+    const ua = navigator.userAgent || '';
+    let model = '';
+    let platform = '';
+    try {
+        if (navigator.userAgentData) {
+            const hints = await navigator.userAgentData.getHighEntropyValues(['model', 'platform']);
+            model = hints.model || '';
+            platform = hints.platform || '';
+        }
+    } catch (e) {}
+
+    if (!platform) {
+        if (/Android/i.test(ua)) platform = 'Android';
+        else if (/iPhone|iPad|iPod/i.test(ua)) platform = 'iOS';
+        else if (/Windows/i.test(ua)) platform = 'Windows';
+        else if (/Macintosh|Mac OS/i.test(ua)) platform = 'macOS';
+        else if (/Linux/i.test(ua)) platform = 'Linux';
+    }
+    if (!model) {
+        if (/iPhone/i.test(ua)) model = 'iPhone';
+        else if (/iPad/i.test(ua)) model = 'iPad';
+        else if (/Android/i.test(ua)) {
+            const match = ua.match(/Android[^;)]*;\s*([^;)]+?)(?:\s+Build\/|[;)])/i);
+            model = match ? match[1].trim() : '';
+        }
+    }
+
+    const deviceText = `${model} ${platform}`.trim();
+    return deviceText || (/Mobile|Tablet/i.test(ua) ? 'Perangkat mobile (model tidak terdeteksi)' : 'Komputer (model tidak terdeteksi)');
+}
+
+function getActivityLogClientIp() {
+    if (!activityLogIpPromise) {
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 5000);
+        activityLogIpPromise = fetch('https://api.ipify.org?format=json', { cache: 'no-store', signal: controller.signal })
+            .then(response => {
+                if (!response.ok) throw new Error(`HTTP ${response.status}`);
+                return response.json();
+            })
+            .then(result => typeof result.ip === 'string' ? result.ip : 'Tidak tersedia')
+            .catch(() => {
+                activityLogIpPromise = null;
+                return 'Tidak tersedia';
+            })
+            .finally(() => clearTimeout(timeout));
+    }
+    return activityLogIpPromise;
+}
+
+function saveActivityLogsToCloud(logs) {
+    if (!sbCredentials?.url || !sbCredentials?.key || typeof saveSharedAppStatePatch !== 'function') return;
+    const snapshot = logs.slice(0, 300);
+    activityLogCloudSaveQueue = activityLogCloudSaveQueue
+        .catch(() => {})
+        .then(() => saveSharedAppStatePatch({ activity_logs_data: snapshot }));
+    activityLogCloudSaveQueue
+        .then(() => {
+            const footer = document.getElementById('log-storage-info');
+            if (footer) footer.textContent = 'Tersimpan di Supabase Cloud';
+        })
+        .catch(error => {
+            console.warn('Gagal menyimpan log aktivitas ke Supabase:', error);
+            const footer = document.getElementById('log-storage-info');
+            if (footer) footer.textContent = 'Cloud belum menyimpan log; tersimpan di perangkat ini';
+        });
+}
+
 function logAdminActivity(action, details = '', type = 'info') {
     try {
         const key = (typeof STORAGE_KEYS !== 'undefined' && STORAGE_KEYS.ACTIVITY_LOGS)
@@ -1950,6 +2023,9 @@ function logAdminActivity(action, details = '', type = 'info') {
             action: action || 'Aktivitas Admin',
             details: details || '',
             type: type || 'info', // 'info' | 'success' | 'warning' | 'danger'
+            actor: currentRole === 'admin' ? 'Admin' : currentRole === 'viewer' ? 'Jamaah' : 'Pengguna',
+            ipAddress: 'Mendeteksi...',
+            device: 'Mendeteksi...',
             timestamp: now.toISOString(),
             formattedTime: now.toLocaleString('id-ID', {
                 day: '2-digit',
@@ -1965,6 +2041,18 @@ function logAdminActivity(action, details = '', type = 'info') {
         // Simpan maksimal 150 log terakhir agar tidak membebani localStorage
         if (logs.length > 150) logs = logs.slice(0, 150);
         localStorage.setItem(key, JSON.stringify(logs));
+        saveActivityLogsToCloud(logs);
+        Promise.all([getActivityLogClientIp(), getActivityLogDevice()]).then(([ipAddress, device]) => {
+            newLog.ipAddress = ipAddress;
+            newLog.device = device;
+            const currentLogs = getActivityLogs();
+            const logIndex = currentLogs.findIndex(log => log.id === newLog.id);
+            if (logIndex >= 0) currentLogs[logIndex] = newLog;
+            localStorage.setItem(key, JSON.stringify(currentLogs));
+            saveActivityLogsToCloud(currentLogs);
+            const modal = document.getElementById('activity-logs-modal');
+            if (modal && !modal.classList.contains('hidden')) renderActivityLogsList();
+        });
     } catch (err) {
         console.warn('Gagal mencatat log aktivitas admin:', err);
     }
@@ -1993,6 +2081,25 @@ function openActivityLogsModal() {
     renderActivityLogsList();
     modal.classList.remove('hidden');
     modal.classList.add('flex');
+    refreshActivityLogsFromCloud();
+}
+
+async function refreshActivityLogsFromCloud() {
+    if (!sbCredentials?.url || !sbCredentials?.key) return;
+    try {
+        const rows = await supabaseRestFetch('infaq_settings?id=eq.1&select=activity_logs_data', { timeout: 10000 });
+        const cloudLogs = Array.isArray(rows) ? rows[0]?.activity_logs_data : null;
+        if (!Array.isArray(cloudLogs)) return;
+        const key = STORAGE_KEYS.ACTIVITY_LOGS || 'infaqmu_activity_logs_v1';
+        localStorage.setItem(key, JSON.stringify(cloudLogs.slice(0, 300)));
+        const footer = document.getElementById('log-storage-info');
+        if (footer) footer.textContent = 'Menampilkan seluruh log bersama dari Supabase Cloud';
+        renderActivityLogsList();
+    } catch (error) {
+        console.warn('Gagal memuat log aktivitas dari Supabase:', error);
+        const footer = document.getElementById('log-storage-info');
+        if (footer) footer.textContent = 'Cloud gagal dimuat; menampilkan log perangkat ini';
+    }
 }
 
 function closeActivityLogsModal() {
@@ -2012,7 +2119,7 @@ function renderActivityLogsList() {
 
     const allLogs = getActivityLogs();
     const filtered = query
-        ? allLogs.filter(l => (l.action && l.action.toLowerCase().includes(query)) || (l.details && l.details.toLowerCase().includes(query)))
+        ? allLogs.filter(l => [l.action, l.details, l.actor, l.ipAddress, l.device].some(value => String(value || '').toLowerCase().includes(query)))
         : allLogs;
 
     if (counterInfo) {
@@ -2026,7 +2133,7 @@ function renderActivityLogsList() {
                     <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/>
                 </svg>
                 <p class="font-medium">Belum ada riwayat aktivitas tercatat</p>
-                <p class="text-[10px] text-slate-400 mt-0.5">Aksi admin seperti perubahan data, backup, dan login akan muncul di sini</p>
+                <p class="text-[10px] text-slate-400 mt-0.5">Login Admin dan Jamaah beserta aktivitas yang tercatat akan muncul di sini</p>
             </div>
         `;
         return;
@@ -2058,6 +2165,11 @@ function renderActivityLogsList() {
                     </div>
                     <span class="text-[10px] text-slate-500 font-mono shrink-0">${log.formattedTime || ''}</span>
                 </div>
+                <div class="mt-1 pl-3.5 flex flex-wrap gap-x-3 gap-y-0.5 text-[10px] text-slate-500">
+                    <span>Pengguna: <strong>${escapeHtml(log.actor || 'Admin')}</strong></span>
+                    <span class="break-all">IP: <strong class="font-mono">${escapeHtml(log.ipAddress || 'Belum tersedia')}</strong></span>
+                    <span>Perangkat: <strong>${escapeHtml(log.device || 'Tidak terdeteksi')}</strong></span>
+                </div>
                 ${log.details ? `<p class="text-[11px] text-slate-600 mt-1 pl-3.5 leading-relaxed break-words">${escapeHtml(log.details)}</p>` : ''}
             </div>
         `;
@@ -2070,6 +2182,7 @@ function clearActivityLogs() {
             ? STORAGE_KEYS.ACTIVITY_LOGS
             : 'infaqmu_activity_logs_v1';
         localStorage.removeItem(key);
+        saveActivityLogsToCloud([]);
         logAdminActivity('Log Dibersihkan', 'Riwayat log aktivitas admin telah dikosongkan', 'warning');
         renderActivityLogsList();
         showToast('Riwayat log aktivitas berhasil dibersihkan', 'info');

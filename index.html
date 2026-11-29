@@ -1010,7 +1010,7 @@
                     </div>
                     <div>
                         <h3 class="font-display font-bold text-base text-slate-900 leading-tight">Log Aktivitas Admin</h3>
-                        <p class="text-[11px] text-slate-500">Riwayat aksi perubahan data, login, dan konfigurasi</p>
+                        <p class="text-[11px] text-slate-500">Riwayat semua pengguna: aktivitas, alamat IP, dan perangkat</p>
                     </div>
                 </div>
                 <button type="button" onclick="closeActivityLogsModal()" class="text-xs font-bold text-slate-500 hover:text-slate-800">Tutup</button>
@@ -1019,7 +1019,7 @@
             <!-- Toolbar Pencarian & Filter Log -->
             <div class="pt-3 pb-2 flex items-center justify-between gap-2 shrink-0">
                 <div class="relative flex-1">
-                    <input type="text" id="log-search-input" oninput="renderActivityLogsList()" placeholder="Cari aktivitas / aksi..." class="w-full pl-8 pr-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 text-xs outline-none focus:border-sky-500 focus:bg-white">
+                    <input type="text" id="log-search-input" oninput="renderActivityLogsList()" placeholder="Cari aktivitas, pengguna, IP, perangkat..." class="w-full pl-8 pr-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 text-xs outline-none focus:border-sky-500 focus:bg-white">
                     <svg class="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
                 </div>
                 <button type="button" onclick="clearActivityLogs()" class="px-2.5 py-1.5 rounded-xl text-rose-600 hover:bg-rose-50 text-[11px] font-bold border border-rose-200 transition-colors shrink-0">
@@ -1034,7 +1034,7 @@
 
             <div class="pt-3 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-500 shrink-0">
                 <span id="log-count-info">0 aktivitas tercatat</span>
-                <span class="text-[10px] text-slate-400">Tersimpan otomatis di penyimpanan lokal</span>
+                <span id="log-storage-info" class="text-[10px] text-slate-400">Tersimpan di Supabase Cloud dan perangkat ini</span>
             </div>
         </div>
     </div>
@@ -1066,10 +1066,10 @@
 
     <!-- SKRIP APLIKASI TERMODULARISASI -->
     <script src="js/config.js?v=20261127d"></script>
-    <script src="js/ledger.js?v=20261129a"></script>
+    <script src="js/ledger.js?v=20261129c"></script>
     <script src="js/wa-report.js?v=20261127d"></script>
-    <script src="js/takziah.js?v=20261129d"></script>
+    <script src="js/takziah.js?v=20261129e"></script>
     <script src="js/jurnal.js?v=20261129c"></script>
-    <script src="js/app.js?v=20261129c"></script>
+    <script src="js/app.js?v=20261129e"></script>
 </body>
 </html>

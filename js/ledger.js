@@ -285,6 +285,14 @@ async function syncInitialData(showNotification = false) {
             };
             if (s.show_feed_for_viewer != null) appSettings.showFeedForViewer = Boolean(s.show_feed_for_viewer);
             if (s.show_quick_login != null) appSettings.showQuickLogin = Boolean(s.show_quick_login);
+            if (Array.isArray(s.activity_logs_data)) {
+                const logKey = STORAGE_KEYS.ACTIVITY_LOGS || 'infaqmu_activity_logs_v1';
+                localStorage.setItem(logKey, JSON.stringify(s.activity_logs_data.slice(0, 300)));
+                const logStorageInfo = document.getElementById('log-storage-info');
+                if (logStorageInfo) logStorageInfo.textContent = 'Tersimpan di Supabase Cloud dan perangkat ini';
+                const logsModal = document.getElementById('activity-logs-modal');
+                if (logsModal && !logsModal.classList.contains('hidden')) renderActivityLogsList();
+            }
             if (s.wa_reports_data && typeof s.wa_reports_data === 'object') {
                 waReportsStore = { ...getDefaultWaReports(), ...s.wa_reports_data };
             }
