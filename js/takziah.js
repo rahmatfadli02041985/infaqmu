@@ -185,6 +185,61 @@ function setupTakziahDualHorizontalScroll() {
     };
 
     window.addEventListener('resize', syncWidth);
+    requestAnimationFrame(syncTakziahPinnedTable);
+    if (!window.__takziahPinnedTableListeners) {
+        window.addEventListener('scroll', syncTakziahPinnedTable, { passive: true });
+        window.addEventListener('resize', syncTakziahPinnedTable);
+        window.__takziahPinnedTableListeners = true;
+    }
+}
+
+function syncTakziahPinnedTable() {
+    const view = document.getElementById('takziah-view');
+    const topBar = document.getElementById('takziah-top-scroll-bar')?.parentElement;
+    const tableWrap = document.getElementById('takziah-bottom-table-scroll');
+    const placeholder = document.getElementById('takziah-table-sticky-placeholder');
+    if (!view || !topBar || !tableWrap || !placeholder || !view.getClientRects().length) {
+        if (tableWrap) {
+            tableWrap.style.position = '';
+            tableWrap.style.top = '';
+            tableWrap.style.left = '';
+            tableWrap.style.width = '';
+            tableWrap.style.maxHeight = '';
+            tableWrap.style.zIndex = '';
+        }
+        if (placeholder) placeholder.style.height = '0px';
+        return;
+    }
+
+    const topBarRect = topBar.getBoundingClientRect();
+    const tableRect = tableWrap.getBoundingClientRect();
+    const stickyBarTop = 108;
+    const headerHeight = document.querySelector('#main-app header')?.getBoundingClientRect().height || 56;
+    const pinnedTop = Math.ceil(Math.max(headerHeight, topBarRect.bottom) + 4);
+    const barHasReachedStickyPosition = window.scrollY > 0 && topBarRect.top <= stickyBarTop + 1;
+    const tableIsAtPinnedPosition = placeholder.getBoundingClientRect().top <= pinnedTop + 1;
+    const tableStillInView = placeholder.getBoundingClientRect().bottom > pinnedTop + 40;
+
+    if (barHasReachedStickyPosition && tableIsAtPinnedPosition && tableStillInView) {
+        if (placeholder.style.height === '0px' || !placeholder.style.height) {
+            placeholder.style.height = `${Math.ceil(tableRect.height)}px`;
+        }
+        const placeholderRect = placeholder.getBoundingClientRect();
+        tableWrap.style.position = 'fixed';
+        tableWrap.style.top = `${pinnedTop}px`;
+        tableWrap.style.left = `${placeholderRect.left}px`;
+        tableWrap.style.width = `${placeholderRect.width}px`;
+        tableWrap.style.maxHeight = `calc(100vh - ${pinnedTop + 12}px)`;
+        tableWrap.style.zIndex = '20';
+    } else {
+        tableWrap.style.position = '';
+        tableWrap.style.top = '';
+        tableWrap.style.left = '';
+        tableWrap.style.width = '';
+        tableWrap.style.maxHeight = '';
+        tableWrap.style.zIndex = '';
+        placeholder.style.height = '0px';
+    }
 }
 
 function scrollTakziahHorizontalBy(deltaX) {
@@ -473,7 +528,7 @@ function renderTakziahView() {
 
     container.innerHTML = `
         <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-3.5 sm:p-4 space-y-4">
-            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+            <div class="sticky top-[56px] z-40 -mx-3.5 sm:-mx-4 px-3.5 sm:px-4 py-2 flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-white/95 backdrop-blur-md sm:rounded-t-2xl">
                 <div>
                     <h2 class="font-display font-extrabold text-base sm:text-lg text-slate-900">Manajemen Iuran Takziah</h2>
                     <p class="text-[11px] text-slate-500">
@@ -486,12 +541,14 @@ function renderTakziahView() {
                             Reset Pembayaran
                         </button>
                     ` : ''}
-                    <button type="button" onclick="copyTakziahWaSummary()" class="px-3 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold shadow-sm">
-                        Salin Rekapan
-                    </button>
-                    <button type="button" onclick="exportTakziahCSV()" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold">
-                        Unduh CSV
-                    </button>
+                    ${isAdmin ? `
+                        <button type="button" onclick="copyTakziahWaSummary()" class="px-3 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold shadow-sm">
+                            Salin Rekapan
+                        </button>
+                        <button type="button" onclick="exportTakziahCSV()" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold">
+                            Unduh CSV
+                        </button>
+                    ` : ''}
                 </div>
             </div>
 
@@ -556,7 +613,7 @@ function renderTakziahView() {
             ` : ''}
 
             <div class="space-y-1">
-                <div class="flex items-center gap-1 bg-slate-100 p-1 rounded-lg border border-slate-300">
+                <div class="sticky top-[108px] z-10 flex items-center gap-1 bg-slate-100/95 p-1 rounded-lg border border-slate-300 shadow-sm backdrop-blur-md">
                     <button type="button" onclick="scrollTakziahHorizontalBy(-240)" class="w-6 h-6 flex items-center justify-center rounded bg-white hover:bg-slate-200 border border-slate-300 text-slate-600 font-bold text-[10px] shrink-0" title="Geser Kiri">◀</button>
                     <div id="takziah-top-scroll-bar" class="flex-1 overflow-x-auto overflow-y-hidden h-4">
                         <div id="takziah-top-scroll-inner" class="h-px"></div>
@@ -564,6 +621,7 @@ function renderTakziahView() {
                     <button type="button" onclick="scrollTakziahHorizontalBy(240)" class="w-6 h-6 flex items-center justify-center rounded bg-white hover:bg-slate-200 border border-slate-300 text-slate-600 font-bold text-[10px] shrink-0" title="Geser Kanan">▶</button>
                 </div>
 
+                <div id="takziah-table-sticky-placeholder" aria-hidden="true" style="height:0px"></div>
                 <div id="takziah-bottom-table-scroll" class="overflow-x-auto overflow-y-auto max-h-[calc(100vh-210px)] sm:max-h-[calc(100vh-240px)] rounded-lg border border-slate-800 shadow-2xs">
                     <table id="takziah-main-table" class="w-full border-collapse text-xs sm:text-[13px] font-sans">
                         <thead class="sticky top-0 z-20 bg-[#FDE9C9]">

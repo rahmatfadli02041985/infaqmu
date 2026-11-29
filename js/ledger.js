@@ -761,7 +761,7 @@ function syncTopKpiCardsRealtime() {
     }
 
     const totalCashAvailable = displayOpening + displayIn;
-    const balEl = document.getElementById('profile-stat-balance');
+    const profileIncomeEl = document.getElementById('profile-stat-in');
     const outEl = document.getElementById('profile-stat-out');
     const storyBalEl = document.getElementById('story-balance-short');
     const storyInEl = document.getElementById('story-in-short');
@@ -769,10 +769,10 @@ function syncTopKpiCardsRealtime() {
     const storyRatioEl = document.getElementById('story-ratio-short');
     const checkBalBtn = document.getElementById('btn-check-balance');
 
-    // Tampilkan Saldo Kas Akhir Real secara tepat dan transparan
-    if (balEl) {
-        balEl.textContent = `Rp${formatIndoDots(endingCashBalance)}`;
-        balEl.title = `Saldo Kas Akhir Real: ${formatRupiah(endingCashBalance)}`;
+    // Tampilkan nilai penerimaan sesuai periode statistik yang sedang dipilih.
+    if (profileIncomeEl) {
+        profileIncomeEl.textContent = formatShortRupiah(displayIn);
+        profileIncomeEl.title = `Nilai Penerimaan: ${formatRupiah(displayIn)}`;
     }
     if (outEl) outEl.textContent = formatShortRupiah(displayOut);
     if (storyBalEl) {
