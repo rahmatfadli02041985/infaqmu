@@ -554,6 +554,7 @@ function switchMainView(view) {
     }
 
     if (view === 'jurnal') {
+        isJurnalFilterCollapsed = false;
         if (typeof setupStickyJurnalHeader === 'function') {
             setTimeout(setupStickyJurnalHeader, 50);
         }
@@ -643,6 +644,10 @@ function refreshDashboard() {
     if (periodFilterSection) {
         periodFilterSection.classList.toggle('hidden', currentMainView !== 'stats');
     }
+
+    const hideProfileOverview = ['jurnal', 'takziah'].includes(currentMainView);
+    document.getElementById('profile-overview-section')?.classList.toggle('hidden', hideProfileOverview);
+    document.getElementById('story-highlights-section')?.classList.toggle('hidden', hideProfileOverview);
 
     ensureTakziahMenuAndViewMounted();
     document.getElementById('feed-view').classList.add('hidden');

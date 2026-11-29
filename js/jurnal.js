@@ -2771,10 +2771,25 @@ function resetJurnalFilters() {
 }
 
 let isJurnalFilterCollapsed = false;
+let lastJurnalScrollY = 0;
+let jurnalScrollDownStartY = null;
 
 function toggleJurnalFilterCollapse() {
     isJurnalFilterCollapsed = !isJurnalFilterCollapsed;
     renderJurnalView();
+}
+
+function collapseJurnalFilterOnScroll() {
+    if (isJurnalFilterCollapsed) return;
+    isJurnalFilterCollapsed = true;
+    const filterBody = document.getElementById('jurnal-filter-body');
+    filterBody?.classList.add('hidden');
+    filterBody?.classList.remove('space-y-3', 'pt-1');
+
+    const toggleButton = document.getElementById('jurnal-filter-collapse-button');
+    const toggleLabel = toggleButton?.querySelector('span');
+    if (toggleLabel) toggleLabel.textContent = 'Tampilkan Filter';
+    toggleButton?.querySelector('svg')?.classList.remove('rotate-180');
 }
 
 function renderJurnalView() {
@@ -2836,7 +2851,7 @@ function renderJurnalView() {
     // Render HTML
     container.innerHTML = `
         <!-- HEADER JURNAL KAS (TERKUNCI / STICKY DI ATAS) -->
-        <div id="jurnal-header-card-wrapper" class="sticky top-[56px] z-20 -mx-4 px-4 py-1.5 bg-white/95 backdrop-blur-md transition-all shadow-2xs">
+        <div id="jurnal-header-card-wrapper" class="relative sticky top-[56px] z-40 -mx-4 px-4 py-1.5 flex flex-col gap-2 bg-white/95 backdrop-blur-md transition-all shadow-2xs">
             <div id="jurnal-header-banner" class="p-3.5 sm:p-4 rounded-2xl bg-gradient-to-br from-slate-950 via-emerald-950 to-slate-900 text-white shadow-md border border-emerald-900/40">
                 <div class="flex items-center justify-between">
                     <div>
@@ -2857,28 +2872,10 @@ function renderJurnalView() {
                 </p>
             </div>
 
-            <!-- TABEL HEADER TERKUNCI (STICKY TEPAT DI BAWAH JUDUL) -->
-            <div id="jurnal-sticky-table-header-wrap" class="hidden mt-1.5 rounded-xl overflow-hidden shadow-md border border-slate-800 bg-slate-900 transition-opacity">
-                <div id="jurnal-sticky-table-header-scroll" class="overflow-x-hidden no-scrollbar">
-                    <table id="jurnal-sticky-clone-table" class="w-full text-left border-collapse text-xs">
-                        <thead>
-                            <tr class="bg-slate-900 text-white text-[11px] font-bold tracking-wide">
-                                <th class="py-2.5 px-2.5 text-center border-r border-slate-800 w-10">No</th>
-                                <th class="py-2.5 px-2.5 border-r border-slate-800 w-24 bg-slate-900 text-white font-bold">Tanggal</th>
-                                <th class="py-2.5 px-3 border-r border-slate-800 min-w-[200px]">Keterangan & Kategori</th>
-                                <th class="py-2.5 px-3 text-right border-r border-slate-800 text-emerald-300 w-28">Kas Masuk</th>
-                                <th class="py-2.5 px-3 text-right border-r border-slate-800 text-rose-300 w-28">Kas Keluar</th>
-                                <th class="py-2.5 px-3 text-right text-teal-300 w-32">Saldo Kas</th>
-                            </tr>
-                        </thead>
-                    </table>
-                </div>
-            </div>
-        </div>
-
         <!-- 3 KPI RINGKASAN KAS -->
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-            <div class="p-3.5 rounded-2xl bg-emerald-50/90 border border-emerald-200 shadow-2xs">
+        <div id="jurnal-kpi-sticky-section" class="mx-auto w-full max-w-[680px]">
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <div class="p-2.5 rounded-2xl bg-emerald-50/90 border border-emerald-200 shadow-2xs">
                 <div class="text-[11px] font-bold text-emerald-800 uppercase tracking-wider">Total Kas Masuk</div>
                 <div class="font-display font-extrabold text-lg text-emerald-900 mt-1">
                     Rp${formatIndoDots(grandTotalIn)}
@@ -2886,7 +2883,7 @@ function renderJurnalView() {
                 <div class="text-[10px] text-emerald-700 mt-0.5">Penerimaan & Iuran</div>
             </div>
 
-            <div class="p-3.5 rounded-2xl bg-rose-50/90 border border-rose-200 shadow-2xs">
+            <div class="p-2.5 rounded-2xl bg-rose-50/90 border border-rose-200 shadow-2xs">
                 <div class="text-[11px] font-bold text-rose-800 uppercase tracking-wider">Total Kas Keluar</div>
                 <div class="font-display font-extrabold text-lg text-rose-900 mt-1">
                     Rp${formatIndoDots(grandTotalOut)}
@@ -2894,7 +2891,7 @@ function renderJurnalView() {
                 <div class="text-[10px] text-rose-700 mt-0.5">Pengeluaran & Santunan</div>
             </div>
 
-            <div class="p-3.5 rounded-2xl bg-gradient-to-br from-teal-50 to-emerald-100/70 border border-teal-300 shadow-2xs">
+            <div class="p-2.5 rounded-2xl bg-gradient-to-br from-teal-50 to-emerald-100/70 border border-teal-300 shadow-2xs">
                 <div class="flex items-center justify-between">
                     <div class="text-[11px] font-bold text-teal-900 uppercase tracking-wider">Saldo Kas Akhir</div>
                     <span class="text-[9px] px-1.5 py-0.2 rounded bg-teal-600 text-white font-bold">Real</span>
@@ -2905,9 +2902,10 @@ function renderJurnalView() {
                 <div class="text-[10px] text-teal-800 mt-0.5">Saldo Bersih Tersedia</div>
             </div>
         </div>
+        </div>
 
         <!-- FILTER & PENCARIAN CONTROLS (NO-PRINT) -->
-        <div class="bg-white rounded-2xl border border-slate-200 p-3.5 space-y-3 shadow-xs no-print">
+        <div id="jurnal-filter-sticky-section" class="bg-white rounded-2xl border border-slate-200 p-2.5 space-y-2 shadow-xs no-print">
             <div class="flex flex-wrap items-center justify-between gap-2">
                 <div class="flex items-center gap-2">
                     <span class="text-xs font-extrabold text-slate-800 flex items-center gap-1.5">
@@ -2916,7 +2914,7 @@ function renderJurnalView() {
                         </svg>
                         Filter & Pencarian Jurnal
                     </span>
-                    <button type="button" onclick="toggleJurnalFilterCollapse()" class="px-2 py-0.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-[11px] font-bold border border-emerald-200 transition-colors flex items-center gap-1">
+                    <button type="button" id="jurnal-filter-collapse-button" onclick="toggleJurnalFilterCollapse()" class="px-2 py-0.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-[11px] font-bold border border-emerald-200 transition-colors flex items-center gap-1">
                         <span>${isJurnalFilterCollapsed ? 'Tampilkan Filter' : 'Sembunyikan Filter'}</span>
                         <svg class="w-3.5 h-3.5 transition-transform duration-200 ${isJurnalFilterCollapsed ? '' : 'rotate-180'}" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/>
@@ -3018,6 +3016,25 @@ function renderJurnalView() {
                             Cetak
                         </button>
                     </div>
+                </div>
+            </div>
+        </div>
+
+            <!-- TABEL HEADER TERKUNCI DI BAWAH RINGKASAN DAN FILTER -->
+            <div id="jurnal-sticky-table-header-wrap" class="hidden absolute -bottom-10 left-4 right-4 z-40 rounded-xl overflow-hidden shadow-md border border-slate-800 bg-slate-900 transition-opacity">
+                <div id="jurnal-sticky-table-header-scroll" class="overflow-x-hidden no-scrollbar">
+                    <table id="jurnal-sticky-clone-table" class="w-full text-left border-collapse text-xs">
+                        <thead>
+                            <tr class="bg-slate-900 text-white text-[11px] font-bold tracking-wide">
+                                <th class="py-2.5 px-2.5 text-center border-r border-slate-800 w-10">No</th>
+                                <th class="py-2.5 px-2.5 border-r border-slate-800 w-24 bg-slate-900 text-white font-bold">Tanggal</th>
+                                <th class="py-2.5 px-3 border-r border-slate-800 min-w-[200px]">Keterangan & Kategori</th>
+                                <th class="py-2.5 px-3 text-right border-r border-slate-800 text-emerald-300 w-28">Kas Masuk</th>
+                                <th class="py-2.5 px-3 text-right border-r border-slate-800 text-rose-300 w-28">Kas Keluar</th>
+                                <th class="py-2.5 px-3 text-right text-teal-300 w-32">Saldo Kas</th>
+                            </tr>
+                        </thead>
+                    </table>
                 </div>
             </div>
         </div>
@@ -3160,15 +3177,26 @@ function handleJurnalScroll() {
     const mainTable = document.getElementById('jurnal-main-table');
     if (!wrapper || !stickyHeader || !mainTable) return;
 
-    const banner = document.getElementById('jurnal-header-banner');
-    const bannerBottom = banner ? banner.getBoundingClientRect().bottom : wrapper.getBoundingClientRect().bottom;
+    const currentScrollY = window.scrollY || document.documentElement.scrollTop || 0;
+    if (currentScrollY > lastJurnalScrollY + 1) {
+        if (jurnalScrollDownStartY === null) jurnalScrollDownStartY = lastJurnalScrollY;
+        if (currentScrollY - jurnalScrollDownStartY >= 12) {
+            collapseJurnalFilterOnScroll();
+            jurnalScrollDownStartY = null;
+        }
+    } else if (currentScrollY < lastJurnalScrollY - 1) {
+        jurnalScrollDownStartY = null;
+    }
+    lastJurnalScrollY = currentScrollY;
+
+    const stickyStackBottom = wrapper.getBoundingClientRect().bottom;
     const tableRect = mainTable.getBoundingClientRect();
 
-    // Munculkan sticky table header tepat di bawah banner judul saat tabel terscroll mencapai bawah judul
-    const isTableUnderBanner = tableRect.top <= (bannerBottom + 4);
-    const isTableStillVisible = tableRect.bottom > (bannerBottom + 40);
+    // Tampilkan salinan header tabel tepat di bawah seluruh stack judul, KPI, dan filter.
+    const isTableUnderStack = tableRect.top <= (stickyStackBottom + 4);
+    const isTableStillVisible = tableRect.bottom > (stickyStackBottom + 40);
 
-    if (isTableUnderBanner && isTableStillVisible) {
+    if (isTableUnderStack && isTableStillVisible) {
         stickyHeader.classList.remove('hidden');
         syncJurnalHeaderWidths();
         const mainScroll = document.getElementById('jurnal-table-scroll-container');
@@ -3187,6 +3215,8 @@ function setupStickyJurnalHeader() {
     const mainHeader = document.querySelector('#main-app header');
     const headerHeight = mainHeader ? mainHeader.offsetHeight : 56;
     wrapper.style.top = `${headerHeight}px`;
+    lastJurnalScrollY = window.scrollY || document.documentElement.scrollTop || 0;
+    jurnalScrollDownStartY = null;
 
     const mainScroll = document.getElementById('jurnal-table-scroll-container');
     const cloneScroll = document.getElementById('jurnal-sticky-table-header-scroll');
