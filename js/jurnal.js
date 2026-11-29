@@ -2852,13 +2852,13 @@ function renderJurnalView() {
     container.innerHTML = `
         <!-- HEADER JURNAL KAS (TERKUNCI / STICKY DI ATAS) -->
         <div id="jurnal-header-card-wrapper" class="relative sticky top-[56px] z-40 -mx-4 px-4 py-1.5 flex flex-col gap-2 bg-white/95 backdrop-blur-md transition-all shadow-2xs">
-            <div id="jurnal-header-banner" class="p-3.5 sm:p-4 rounded-2xl bg-gradient-to-br from-slate-950 via-emerald-950 to-slate-900 text-white shadow-md border border-emerald-900/40">
+            <div id="jurnal-header-banner" class="p-3.5 sm:p-4 rounded-2xl bg-gradient-to-br from-slate-950 via-emerald-950 to-slate-900 text-white shadow-md border border-emerald-900/40 transition-all duration-200">
                 <div class="flex items-center justify-between">
                     <div>
                         <span class="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[10px] font-bold uppercase tracking-wider">
                             Buku Kas Umum
                         </span>
-                        <h2 class="font-display font-extrabold text-base sm:text-lg mt-0.5 text-white">
+                        <h2 id="jurnal-header-title" class="font-display font-extrabold text-base sm:text-lg mt-0.5 text-white">
                             Jurnal Kas Ranting Masuk & Keluar
                         </h2>
                     </div>
@@ -2867,39 +2867,39 @@ function renderJurnalView() {
                         <span class="text-[10px] text-slate-300">2023 - 2026</span>
                     </div>
                 </div>
-                <p class="text-xs text-slate-300 mt-1 leading-relaxed">
+                <p id="jurnal-header-description" class="text-xs text-slate-300 mt-1 leading-relaxed">
                     Laporan catatan keuangan resmi arus kas masuk (penerimaan), kas keluar (pengeluaran), serta saldo kas kumulatif InfaqMU.
                 </p>
             </div>
 
         <!-- 3 KPI RINGKASAN KAS -->
         <div id="jurnal-kpi-sticky-section" class="mx-auto w-full max-w-[680px]">
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-            <div class="p-2.5 rounded-2xl bg-emerald-50/90 border border-emerald-200 shadow-2xs">
-                <div class="text-[11px] font-bold text-emerald-800 uppercase tracking-wider">Total Kas Masuk</div>
-                <div class="font-display font-extrabold text-lg text-emerald-900 mt-1">
+        <div class="grid grid-cols-3 gap-1 sm:gap-2">
+            <div class="min-w-0 p-1.5 sm:p-2.5 rounded-xl sm:rounded-2xl bg-emerald-50/90 border border-emerald-200 shadow-2xs">
+                <div class="text-[8px] sm:text-[11px] font-bold text-emerald-800 uppercase tracking-normal sm:tracking-wider whitespace-nowrap">Total Kas Masuk</div>
+                <div class="font-display font-extrabold text-[10px] sm:text-lg text-emerald-900 mt-0.5 sm:mt-1 whitespace-nowrap">
                     Rp${formatIndoDots(grandTotalIn)}
                 </div>
-                <div class="text-[10px] text-emerald-700 mt-0.5">Penerimaan & Iuran</div>
+                <div class="hidden sm:block text-[10px] text-emerald-700 mt-0.5">Penerimaan & Iuran</div>
             </div>
 
-            <div class="p-2.5 rounded-2xl bg-rose-50/90 border border-rose-200 shadow-2xs">
-                <div class="text-[11px] font-bold text-rose-800 uppercase tracking-wider">Total Kas Keluar</div>
-                <div class="font-display font-extrabold text-lg text-rose-900 mt-1">
+            <div class="min-w-0 p-1.5 sm:p-2.5 rounded-xl sm:rounded-2xl bg-rose-50/90 border border-rose-200 shadow-2xs">
+                <div class="text-[8px] sm:text-[11px] font-bold text-rose-800 uppercase tracking-normal sm:tracking-wider whitespace-nowrap">Total Kas Keluar</div>
+                <div class="font-display font-extrabold text-[10px] sm:text-lg text-rose-900 mt-0.5 sm:mt-1 whitespace-nowrap">
                     Rp${formatIndoDots(grandTotalOut)}
                 </div>
-                <div class="text-[10px] text-rose-700 mt-0.5">Pengeluaran & Santunan</div>
+                <div class="hidden sm:block text-[10px] text-rose-700 mt-0.5">Pengeluaran & Santunan</div>
             </div>
 
-            <div class="p-2.5 rounded-2xl bg-gradient-to-br from-teal-50 to-emerald-100/70 border border-teal-300 shadow-2xs">
+            <div class="min-w-0 p-1.5 sm:p-2.5 rounded-xl sm:rounded-2xl bg-gradient-to-br from-teal-50 to-emerald-100/70 border border-teal-300 shadow-2xs">
                 <div class="flex items-center justify-between">
-                    <div class="text-[11px] font-bold text-teal-900 uppercase tracking-wider">Saldo Kas Akhir</div>
-                    <span class="text-[9px] px-1.5 py-0.2 rounded bg-teal-600 text-white font-bold">Real</span>
+                    <div class="text-[8px] sm:text-[11px] font-bold text-teal-900 uppercase tracking-normal sm:tracking-wider whitespace-nowrap">Saldo Kas Akhir</div>
+                    <span class="text-[7px] sm:text-[9px] px-1 sm:px-1.5 py-0.2 rounded bg-teal-600 text-white font-bold">Real</span>
                 </div>
-                <div class="font-display font-extrabold text-lg text-teal-950 mt-1">
+                <div class="font-display font-extrabold text-[10px] sm:text-lg text-teal-950 mt-0.5 sm:mt-1 whitespace-nowrap">
                     Rp${formatIndoDots(grandTotalBalance)}
                 </div>
-                <div class="text-[10px] text-teal-800 mt-0.5">Saldo Bersih Tersedia</div>
+                <div class="hidden sm:block text-[10px] text-teal-800 mt-0.5">Saldo Bersih Tersedia</div>
             </div>
         </div>
         </div>
@@ -3178,6 +3178,20 @@ function handleJurnalScroll() {
     if (!wrapper || !stickyHeader || !mainTable) return;
 
     const currentScrollY = window.scrollY || document.documentElement.scrollTop || 0;
+    const isMobileViewport = window.matchMedia('(max-width: 639px)').matches;
+    const isScrolledOnMobile = isMobileViewport && currentScrollY > 24;
+    const headerBanner = document.getElementById('jurnal-header-banner');
+    const headerDescription = document.getElementById('jurnal-header-description');
+    const headerTitle = document.getElementById('jurnal-header-title');
+    if (headerDescription) headerDescription.classList.toggle('hidden', isScrolledOnMobile);
+    if (headerBanner) {
+        headerBanner.classList.toggle('!p-2', isScrolledOnMobile);
+        headerBanner.classList.toggle('sm:!p-4', isScrolledOnMobile);
+    }
+    if (headerTitle) {
+        headerTitle.classList.toggle('!text-sm', isScrolledOnMobile);
+        headerTitle.classList.toggle('sm:!text-lg', isScrolledOnMobile);
+    }
     if (currentScrollY > lastJurnalScrollY + 1) {
         if (jurnalScrollDownStartY === null) jurnalScrollDownStartY = lastJurnalScrollY;
         if (currentScrollY - jurnalScrollDownStartY >= 12) {
