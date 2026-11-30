@@ -2319,6 +2319,7 @@ function getJurnalDefaultFilter() {
 }
 
 let jurnalFilter = getJurnalDefaultFilter();
+let jurnalExportCategory = 'all';
 
 function getTakziahJournalDescription(member, eventIds = []) {
     const eventOrder = new Map(
@@ -2468,7 +2469,7 @@ function syncTakziahPaymentsToJournal(changes, skipCloudSave = false) {
     });
 
     if (!changed) return;
-    jurnalKasState.forEach((item, index) => { item.no = index + 1; });
+    renumberJurnalTransactionsByDate(true);
     saveJurnalKasState(skipCloudSave);
     if (typeof renderJurnalView === 'function' && document.getElementById('jurnal-view')) renderJurnalView();
 }
@@ -2495,6 +2496,25 @@ function getJurnalTransactionIsoDate(item) {
     if (/^\d{4}-\d{2}-\d{2}$/.test(isoDate)) return isoDate;
     const dmy = String(item?.date || '').trim().match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/);
     return dmy ? `${dmy[3]}-${dmy[2].padStart(2, '0')}-${dmy[1].padStart(2, '0')}` : '';
+}
+
+function renumberJurnalTransactionsByDate(skipCloudSave = false) {
+    if (!Array.isArray(jurnalKasState) || !jurnalKasState.length) return false;
+    const chronological = [...jurnalKasState].sort((a, b) => {
+        const dateA = getJurnalTransactionIsoDate(a);
+        const dateB = getJurnalTransactionIsoDate(b);
+        if (dateA !== dateB) {
+            if (!dateA) return 1;
+            if (!dateB) return -1;
+            return dateA.localeCompare(dateB);
+        }
+        return (Number(a.no) || 0) - (Number(b.no) || 0);
+    });
+    const changed = chronological.some((item, index) => Number(item.no) !== index + 1);
+    if (!changed) return false;
+    chronological.forEach((item, index) => { item.no = index + 1; });
+    saveJurnalKasState(skipCloudSave);
+    return true;
 }
 
 // Saldo kumulatif dihitung sesuai tanggal transaksi; No dipakai sebagai tie-breaker.
@@ -2797,6 +2817,7 @@ function renderJurnalView() {
     if (!container) return;
 
     loadJurnalKasState();
+    renumberJurnalTransactionsByDate();
     const isAdmin = currentRole === 'admin';
 
     // 1. Dapatkan semua data dengan saldo kumulatif berjalan
@@ -3005,15 +3026,19 @@ function renderJurnalView() {
                     <span class="text-[11px] font-semibold text-slate-500">
                         Menampilkan <strong>${filtered.length}</strong> dari ${allChronological.length} transaksi
                     </span>
-                    <div class="flex items-center gap-1.5">
+                    <div class="flex flex-wrap items-center gap-1.5">
                         <button type="button" onclick="copyJurnalSummaryText()" class="px-2.5 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs shadow-xs">
                             Salin Rekap
                         </button>
-                        <button type="button" onclick="exportJurnalToCSV()" class="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs">
-                            Unduh CSV
+                        <select id="jurnal-export-category" onchange="setJurnalExportCategory(this.value)" aria-label="Pilih kategori ekspor" title="Pilih kategori laporan yang akan diekspor" class="max-w-40 px-2 py-1.5 rounded-xl border border-slate-200 bg-white text-[11px] font-bold text-slate-700">
+                            <option value="all" ${jurnalExportCategory === 'all' ? 'selected' : ''}>Semua Kategori</option>
+                            ${uniqueCats.map(category => `<option value="${escapeHtml(category)}" ${jurnalExportCategory === category ? 'selected' : ''}>${escapeHtml(category)}</option>`).join('')}
+                        </select>
+                        <button type="button" onclick="exportJurnalToPDF()" class="px-2.5 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs">
+                            Ekspor PDF
                         </button>
-                        <button type="button" onclick="window.print()" class="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs">
-                            Cetak
+                        <button type="button" onclick="exportJurnalToExcel()" class="px-2.5 py-1.5 rounded-xl bg-sky-700 hover:bg-sky-800 text-white font-bold text-xs">
+                            Ekspor Excel
                         </button>
                     </div>
                 </div>
@@ -3330,6 +3355,143 @@ function exportJurnalToCSV() {
     showToast('File CSV Jurnal Kas berhasil diunduh!', 'success');
 }
 
+function setJurnalExportCategory(category) {
+    jurnalExportCategory = category || 'all';
+}
+
+function getJurnalExportData() {
+    const selectedCategory = jurnalExportCategory || 'all';
+    const searchLow = (jurnalFilter.search || '').trim().toLowerCase();
+    let rows = getJurnalWithCumulativeBalance().filter(item => {
+        const isoDate = getJurnalTransactionIsoDate(item);
+        if (searchLow) {
+            const matches = [item.desc, item.category, item.date, item.no]
+                .some(value => String(value || '').toLowerCase().includes(searchLow));
+            if (!matches) return false;
+        }
+        if (jurnalFilter.year !== 'all' && (!isoDate || !isoDate.startsWith(jurnalFilter.year))) return false;
+        if (jurnalFilter.month !== 'all') {
+            const expectedMonth = jurnalFilter.year !== 'all'
+                ? `${jurnalFilter.year}-${jurnalFilter.month}`
+                : `-${jurnalFilter.month}-`;
+            if (!isoDate || !isoDate.includes(expectedMonth)) return false;
+        }
+        if (jurnalFilter.type !== 'all' && item.type !== jurnalFilter.type) return false;
+        if (selectedCategory !== 'all' && item.category !== selectedCategory) return false;
+        return true;
+    });
+    if (jurnalFilter.sort === 'desc') rows = rows.reverse();
+    return { rows, category: selectedCategory };
+}
+
+function getJurnalExportFilename(extension, category) {
+    const safeCategory = category === 'all' ? 'semua-kategori' : String(category)
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-|-$/g, '');
+    const date = new Date().toISOString().slice(0, 10);
+    return `jurnal-kas-ranting-${safeCategory}-${date}.${extension}`;
+}
+
+function getJurnalExportTotals(rows) {
+    const latest = rows.reduce((current, item) => {
+        if (!current || getJurnalTransactionIsoDate(item) >= getJurnalTransactionIsoDate(current)) return item;
+        return current;
+    }, null);
+    return {
+        income: rows.reduce((sum, item) => sum + (Number(item.in) || 0), 0),
+        expense: rows.reduce((sum, item) => sum + (Number(item.out) || 0), 0),
+        finalBalance: latest ? Number(latest.runningBalance) || 0 : 0
+    };
+}
+
+function exportJurnalToExcel() {
+    const { rows, category } = getJurnalExportData();
+    if (!rows.length) {
+        showToast('Tidak ada transaksi untuk kategori dan filter yang dipilih.', 'info');
+        return;
+    }
+    const totals = getJurnalExportTotals(rows);
+    const tableRows = rows.map(item => `
+        <tr>
+            <td>${Number(item.no) || ''}</td>
+            <td>${escapeHtml(item.date || '')}</td>
+            <td>${escapeHtml(item.desc || '')}</td>
+            <td>${escapeHtml(item.category || '')}</td>
+            <td>${Number(item.in) || 0}</td>
+            <td>${Number(item.out) || 0}</td>
+            <td>${Number(item.runningBalance) || 0}</td>
+        </tr>`).join('');
+    const workbookHtml = `<!doctype html><html><head><meta charset="utf-8"></head><body>
+        <h2>Laporan Jurnal Kas Ranting Masuk & Keluar</h2>
+        <p>Kategori: ${escapeHtml(category === 'all' ? 'Semua Kategori' : category)} | Jumlah transaksi: ${rows.length}</p>
+        <table border="1"><thead><tr><th>No</th><th>Tanggal</th><th>Keterangan</th><th>Kategori</th><th>Kas Masuk (Rp)</th><th>Kas Keluar (Rp)</th><th>Saldo Kumulatif (Rp)</th></tr></thead>
+        <tbody>${tableRows}</tbody>
+        <tfoot><tr><th colspan="4">Total</th><th>${totals.income}</th><th>${totals.expense}</th><th>${totals.finalBalance}</th></tr></tfoot></table>
+        </body></html>`;
+    const blob = new Blob(['\uFEFF', workbookHtml], { type: 'application/vnd.ms-excel;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = getJurnalExportFilename('xls', category);
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+    showToast('Laporan Jurnal Kas Excel berhasil diunduh.', 'success');
+}
+
+function exportJurnalToPDF() {
+    const { rows, category } = getJurnalExportData();
+    if (!rows.length) {
+        showToast('Tidak ada transaksi untuk kategori dan filter yang dipilih.', 'info');
+        return;
+    }
+    const totals = getJurnalExportTotals(rows);
+    const tableRows = rows.map(item => `
+        <tr>
+            <td>${Number(item.no) || ''}</td>
+            <td>${escapeHtml(item.date || '')}</td>
+            <td>${escapeHtml(item.desc || '')}</td>
+            <td>${escapeHtml(item.category || '')}</td>
+            <td class="number">${formatIndoDots(item.in)}</td>
+            <td class="number">${formatIndoDots(item.out)}</td>
+            <td class="number">${formatIndoDots(item.runningBalance)}</td>
+        </tr>`).join('');
+    const printWindow = window.open('', '_blank');
+    if (!printWindow) {
+        showToast('Jendela cetak diblokir browser. Izinkan pop-up untuk menyimpan laporan sebagai PDF.', 'error');
+        return;
+    }
+    printWindow.document.open();
+    printWindow.document.write(`<!doctype html><html lang="id"><head><meta charset="utf-8"><title>Laporan Jurnal Kas Ranting</title>
+        <style>
+            @page { size: A4 landscape; margin: 12mm; }
+            body { font: 10px Arial, sans-serif; color: #0f172a; }
+            h1 { margin: 0 0 4px; font-size: 18px; }
+            .meta { margin: 0 0 12px; color: #475569; }
+            table { width: 100%; border-collapse: collapse; }
+            th, td { border: 1px solid #334155; padding: 5px; vertical-align: top; }
+            th { background: #e2e8f0; text-align: center; }
+            td.number { text-align: right; white-space: nowrap; }
+            tr { break-inside: avoid; }
+            thead { display: table-header-group; }
+            tfoot { display: table-footer-group; font-weight: bold; background: #f1f5f9; }
+            @media screen { body { padding: 20px; } .toolbar { margin-bottom: 12px; } }
+            @media print { .toolbar { display: none; } }
+        </style></head><body>
+        <div class="toolbar"><button onclick="window.print()">Cetak / Simpan sebagai PDF</button></div>
+        <h1>Laporan Jurnal Kas Ranting Masuk & Keluar</h1>
+        <p class="meta">Kategori: ${escapeHtml(category === 'all' ? 'Semua Kategori' : category)} • ${rows.length} transaksi • Dicetak ${new Intl.DateTimeFormat('id-ID', { dateStyle: 'long' }).format(new Date())}</p>
+        <table><thead><tr><th>No</th><th>Tanggal</th><th>Keterangan</th><th>Kategori</th><th>Kas Masuk (Rp)</th><th>Kas Keluar (Rp)</th><th>Saldo Kumulatif (Rp)</th></tr></thead>
+        <tbody>${tableRows}</tbody><tfoot><tr><td colspan="4">Total</td><td class="number">${formatIndoDots(totals.income)}</td><td class="number">${formatIndoDots(totals.expense)}</td><td class="number">${formatIndoDots(totals.finalBalance)}</td></tr></tfoot></table>
+        </body></html>`);
+    printWindow.document.close();
+    printWindow.focus();
+    printWindow.onafterprint = () => printWindow.close();
+    printWindow.setTimeout(() => printWindow.print(), 250);
+}
+
 // Modal Tambah Transaksi Kas Baru
 function openAddJurnalModal() {
     if (currentRole !== 'admin') return;
@@ -3432,10 +3594,12 @@ function handleSaveNewJurnalTransaction(e) {
     };
 
     jurnalKasState.push(newTx);
+    renumberJurnalTransactionsByDate(true);
+    const assignedNo = newTx.no;
     saveJurnalKasState();
     closeAddJurnalModal();
     renderJurnalView();
-    showToast(`Transaksi berhasil ditambahkan ke Jurnal Kas (#${nextNo})!`, 'success');
+    showToast(`Transaksi berhasil ditambahkan ke Jurnal Kas (#${assignedNo})!`, 'success');
 }
 
 // Modal Edit Transaksi Kas
@@ -3545,6 +3709,7 @@ function handleUpdateJurnalTransaction(e, itemId) {
     item.category = catVal;
     item.desc = descVal;
 
+    renumberJurnalTransactionsByDate(true);
     saveJurnalKasState();
     closeEditJurnalModal();
     renderJurnalView();
@@ -3567,10 +3732,7 @@ async function confirmDeleteJurnalItem(itemId) {
 
     const deletedNo = item.no;
     jurnalKasState = jurnalKasState.filter(it => it.id !== itemId);
-    // Renumber nomor transaksi agar tetap urut
-    jurnalKasState.forEach((it, idx) => {
-        it.no = idx + 1;
-    });
+    renumberJurnalTransactionsByDate(true);
 
     saveJurnalKasState();
     renderJurnalView();

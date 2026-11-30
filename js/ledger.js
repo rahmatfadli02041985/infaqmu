@@ -304,6 +304,7 @@ async function syncInitialData(showNotification = false) {
             if (Array.isArray(s.jurnal_kas_data) && s.jurnal_kas_data.length > 0) {
                 jurnalKasState = s.jurnal_kas_data;
                 if (typeof saveJurnalKasState === 'function') saveJurnalKasState(true);
+                if (typeof renumberJurnalTransactionsByDate === 'function') renumberJurnalTransactionsByDate();
                 if (currentMainView === 'jurnal') renderJurnalView();
             }
             if (Array.isArray(s.jurnal_kas_categories)) {

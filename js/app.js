@@ -458,10 +458,10 @@ function grantAccess(role) {
 
     const periods = getRealtimePeriods();
     populateYearFilter();
-    document.getElementById('filter-year').value = periods.previous.year;
-    document.getElementById('filter-month').value = periods.previous.month;
+    document.getElementById('filter-year').value = periods.current.year;
+    document.getElementById('filter-month').value = periods.current.month;
 
-    loadWaReportForPeriod(periods.previous.year, periods.previous.month, false);
+    loadWaReportForPeriod(periods.current.year, periods.current.month, false);
 
     ensureTakziahMenuAndViewMounted();
     setupStickyWaPeriodHeader();
@@ -473,7 +473,6 @@ function grantAccess(role) {
         switchMainView('wa');
     }
 
-    const prevMonthLabel = MONTH_NAMES[parseInt(periods.previous.month, 10) - 1] || '';
     showToast(
         isAdmin
             ? `Selamat datang, Admin! Menampilkan sistem InfaqMu.`
