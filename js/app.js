@@ -252,10 +252,8 @@ function applySettingsToUI() {
     if (layoutSelect && layoutSelect.value !== appSettings.loginLayout) layoutSelect.value = appSettings.loginLayout;
     const beyondOrgName = document.getElementById('beyond-org-name');
     const beyondOrgHandle = document.getElementById('beyond-org-handle');
-    const beyondClock = document.getElementById('beyond-clock');
     if (beyondOrgName) beyondOrgName.textContent = appSettings.orgName;
-    if (beyondOrgHandle) beyondOrgHandle.textContent = `@${cleanHandle} • Transparansi & layanan jamaah`;
-    if (beyondClock) beyondClock.textContent = `${appSettings.orgName.toUpperCase()} • LAYANAN JAMAAH`;
+    if (beyondOrgHandle) beyondOrgHandle.textContent = '@infaqmu peduli • PRM Bandar Malela';
     mountBeyondPinInputs();
     // Tampilkan / sembunyikan menu Beranda untuk Jamaah/Viewer jika sedang login
     if (currentRole) {
