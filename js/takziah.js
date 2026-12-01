@@ -217,18 +217,21 @@ function syncTakziahPinnedTable() {
     const headerHeight = document.querySelector('#main-app header')?.getBoundingClientRect().height || 56;
     const pinnedTop = Math.ceil(Math.max(headerHeight, topBarRect.bottom) + 4);
     const barHasReachedStickyPosition = window.scrollY > 0 && topBarRect.top <= stickyBarTop + 1;
-    const tableIsAtPinnedPosition = placeholder.getBoundingClientRect().top <= pinnedTop + 1;
-    const tableStillInView = placeholder.getBoundingClientRect().bottom > pinnedTop + 40;
+    const placeholderRect = placeholder.getBoundingClientRect();
+    const hasFlowPlaceholder = Number.parseFloat(placeholder.style.height) > 0;
+    const tableIsAtPinnedPosition = placeholderRect.top <= pinnedTop + 1;
+    const tableFlowBottom = hasFlowPlaceholder ? placeholderRect.bottom : tableRect.bottom;
+    const tableStillInView = tableFlowBottom > pinnedTop + 40;
 
     if (barHasReachedStickyPosition && tableIsAtPinnedPosition && tableStillInView) {
         if (placeholder.style.height === '0px' || !placeholder.style.height) {
             placeholder.style.height = `${Math.ceil(tableRect.height)}px`;
         }
-        const placeholderRect = placeholder.getBoundingClientRect();
+        const pinnedPlaceholderRect = placeholder.getBoundingClientRect();
         tableWrap.style.position = 'fixed';
         tableWrap.style.top = `${pinnedTop}px`;
-        tableWrap.style.left = `${placeholderRect.left}px`;
-        tableWrap.style.width = `${placeholderRect.width}px`;
+        tableWrap.style.left = `${pinnedPlaceholderRect.left}px`;
+        tableWrap.style.width = `${pinnedPlaceholderRect.width}px`;
         tableWrap.style.maxHeight = `calc(100vh - ${pinnedTop + 12}px)`;
         tableWrap.style.zIndex = '20';
     } else {

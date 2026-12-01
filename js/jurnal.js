@@ -2793,6 +2793,8 @@ function resetJurnalFilters() {
 let isJurnalFilterCollapsed = false;
 let lastJurnalScrollY = 0;
 let jurnalScrollDownStartY = null;
+let isJurnalHeaderCompact = false;
+let jurnalScrollFrame = null;
 
 function toggleJurnalFilterCollapse() {
     isJurnalFilterCollapsed = !isJurnalFilterCollapsed;
@@ -2888,8 +2890,8 @@ function renderJurnalView() {
                         <span class="text-[10px] text-slate-300">2023 - 2026</span>
                     </div>
                 </div>
-                <p id="jurnal-header-description" class="text-xs text-slate-300 mt-1 leading-relaxed">
-                    Laporan catatan keuangan resmi arus kas masuk (penerimaan), kas keluar (pengeluaran), serta saldo kas kumulatif Kas Ranting Muhammadiyah Bandar Malela.
+                <p id="jurnal-header-description" class="text-xs text-slate-300 mt-1 leading-relaxed overflow-hidden transition-[max-height,opacity,margin] duration-300 ease-in-out">
+                    Laporan arus kas masuk (penerimaan), kas keluar (pengeluaran), serta saldo kas Muhammadiyah Ranting Bandar Malela.
                 </p>
             </div>
 
@@ -3204,11 +3206,28 @@ function handleJurnalScroll() {
 
     const currentScrollY = window.scrollY || document.documentElement.scrollTop || 0;
     const isMobileViewport = window.matchMedia('(max-width: 639px)').matches;
-    const isScrolledOnMobile = isMobileViewport && currentScrollY > 24;
+    // Hysteresis prevents the compact state from toggling repeatedly near one scroll threshold.
+    if (!isMobileViewport) {
+        isJurnalHeaderCompact = false;
+    } else if (!isJurnalHeaderCompact && currentScrollY >= 56) {
+        isJurnalHeaderCompact = true;
+    } else if (isJurnalHeaderCompact && currentScrollY <= 20) {
+        isJurnalHeaderCompact = false;
+    }
+    const isScrolledOnMobile = isMobileViewport && isJurnalHeaderCompact;
     const headerBanner = document.getElementById('jurnal-header-banner');
     const headerDescription = document.getElementById('jurnal-header-description');
     const headerTitle = document.getElementById('jurnal-header-title');
-    if (headerDescription) headerDescription.classList.toggle('hidden', isScrolledOnMobile);
+    if (headerDescription) {
+        const compactState = String(isScrolledOnMobile);
+        if (headerDescription.dataset.compact !== compactState) {
+            headerDescription.style.maxHeight = isScrolledOnMobile ? '0px' : `${headerDescription.scrollHeight}px`;
+            headerDescription.style.opacity = isScrolledOnMobile ? '0' : '1';
+            headerDescription.style.marginTop = isScrolledOnMobile ? '0px' : '';
+            headerDescription.setAttribute('aria-hidden', compactState);
+            headerDescription.dataset.compact = compactState;
+        }
+    }
     if (headerBanner) {
         headerBanner.classList.toggle('!p-2', isScrolledOnMobile);
         headerBanner.classList.toggle('sm:!p-4', isScrolledOnMobile);
@@ -3270,12 +3289,19 @@ function setupStickyJurnalHeader() {
 }
 
 if (typeof window !== 'undefined') {
+    const scheduleJurnalScroll = () => {
+        if (jurnalScrollFrame !== null) return;
+        jurnalScrollFrame = window.requestAnimationFrame(() => {
+            jurnalScrollFrame = null;
+            handleJurnalScroll();
+        });
+    };
     window.addEventListener('resize', () => {
         setupStickyJurnalHeader();
         syncJurnalHeaderWidths();
         handleJurnalScroll();
     });
-    window.addEventListener('scroll', handleJurnalScroll, { passive: true });
+    window.addEventListener('scroll', scheduleJurnalScroll, { passive: true });
 }
 
 function getJurnalCategoryBadgeClass(category) {

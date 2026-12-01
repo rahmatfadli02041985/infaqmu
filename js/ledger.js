@@ -284,7 +284,6 @@ async function syncInitialData(showNotification = false) {
                 adminPin: String(s.admin_pin || appSettings.adminPin)
             };
             if (s.show_feed_for_viewer != null) appSettings.showFeedForViewer = Boolean(s.show_feed_for_viewer);
-            if (s.show_quick_login != null) appSettings.showQuickLogin = Boolean(s.show_quick_login);
             if (Array.isArray(s.activity_logs_data)) {
                 const logKey = STORAGE_KEYS.ACTIVITY_LOGS || 'infaqmu_activity_logs_v1';
                 localStorage.setItem(logKey, JSON.stringify(s.activity_logs_data.slice(0, 300)));

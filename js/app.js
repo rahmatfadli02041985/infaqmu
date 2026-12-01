@@ -13,8 +13,7 @@ let appSettings = {
     orgBio: 'Laporan Transparansi Penerimaan & Penyaluran Infaq Sedekah • Terverifikasi Bendahara',
     viewerPin: '112233',
     adminPin: '999999',
-    showFeedForViewer: false,
-    showQuickLogin: true
+    showFeedForViewer: false
 };
 
 let transactions = [];
@@ -229,16 +228,6 @@ function applySettingsToUI() {
     document.getElementById('header-org-name').textContent = appSettings.orgName;
     document.getElementById('header-org-handle').textContent = cleanHandle;
     document.getElementById('header-org-bio').textContent = appSettings.orgBio;
-    document.getElementById('hint-viewer-pin').textContent = appSettings.viewerPin;
-    document.getElementById('hint-admin-pin').textContent = appSettings.adminPin;
-
-    // Tampilkan / sembunyikan Akses Cepat pada form login
-    const quickLoginEl = document.getElementById('quick-login-container');
-    if (quickLoginEl) {
-        const isQuickLoginVisible = appSettings.showQuickLogin !== false;
-        quickLoginEl.classList.toggle('hidden', !isQuickLoginVisible);
-    }
-
     // Tampilkan / sembunyikan menu Beranda untuk Jamaah/Viewer jika sedang login
     if (currentRole) {
         const isAdmin = currentRole === 'admin';
@@ -325,14 +314,6 @@ function clearPinInputs() {
 function togglePinVisibility() {
     const show = document.getElementById('toggle-show-pin').checked;
     document.querySelectorAll('.pin-box').forEach(b => b.type = show ? 'text' : 'password');
-}
-
-function autoFillDemoPin(role) {
-    switchGateRole(role);
-    const pin = role === 'admin' ? appSettings.adminPin : appSettings.viewerPin;
-    const boxes = document.querySelectorAll('.pin-box');
-    pin.split('').forEach((d, i) => { if (boxes[i]) boxes[i].value = d; });
-    verifyAndUnlock(pin);
 }
 
 function handlePinSubmit(e) {
@@ -1452,9 +1433,6 @@ function openSecurityModal() {
 
     const showFeedCheck = document.getElementById('set-show-feed-viewer');
     if (showFeedCheck) showFeedCheck.checked = appSettings.showFeedForViewer === true;
-    const showQuickCheck = document.getElementById('set-show-quick-login');
-    if (showQuickCheck) showQuickCheck.checked = appSettings.showQuickLogin !== false;
-
     document.getElementById('security-modal').classList.remove('hidden');
     document.getElementById('security-modal').classList.add('flex');
 }
@@ -1495,8 +1473,7 @@ async function handleSaveSecuritySettings(e) {
         orgBio: document.getElementById('set-org-bio').value.trim(),
         viewerPin: newViewerPin,
         adminPin: newAdminPin,
-        showFeedForViewer: document.getElementById('set-show-feed-viewer') ? document.getElementById('set-show-feed-viewer').checked : false,
-        showQuickLogin: document.getElementById('set-show-quick-login') ? document.getElementById('set-show-quick-login').checked : true
+        showFeedForViewer: document.getElementById('set-show-feed-viewer') ? document.getElementById('set-show-feed-viewer').checked : false
     };
 
     try {
@@ -1511,7 +1488,6 @@ async function handleSaveSecuritySettings(e) {
                 visitor_pin: newSettings.viewerPin,
                 admin_pin: newSettings.adminPin,
                 show_feed_for_viewer: newSettings.showFeedForViewer,
-                show_quick_login: newSettings.showQuickLogin,
                 wa_reports_data: waReportsStore,
                 takziah_data: takziahState,
                 jurnal_kas_data: jurnalKasState,
@@ -1676,7 +1652,7 @@ async function replaceSupabaseDataFromBackup(backupData, settings) {
 
     // Pastikan migrasi kolom modul sudah diterapkan sebelum menyentuh data transaksi.
     await supabaseRestFetch(
-        'infaq_settings?select=id,show_feed_for_viewer,show_quick_login,wa_reports_data,takziah_data,jurnal_kas_data,jurnal_kas_categories&limit=0',
+        'infaq_settings?select=id,show_feed_for_viewer,wa_reports_data,takziah_data,jurnal_kas_data,jurnal_kas_categories&limit=0',
         { timeout: 10000 },
         0
     );
@@ -1699,7 +1675,6 @@ async function replaceSupabaseDataFromBackup(backupData, settings) {
         visitor_pin: settings.viewerPin,
         admin_pin: settings.adminPin,
         show_feed_for_viewer: settings.showFeedForViewer === true,
-        show_quick_login: settings.showQuickLogin !== false,
         wa_reports_data: backupData.waReportsStore,
         takziah_data: backupData.takziah,
         jurnal_kas_data: backupData.jurnalKas,
