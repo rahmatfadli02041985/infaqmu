@@ -2,6 +2,8 @@
 // LOGIKA UTAMA & UI APLIKASI INFAQMU (js/app.js)
 // =====================================================================
 const APP_VERSION = 'v.4';
+const APP_SESSION_ROLE_KEY = 'infaqmu_session_role_v1';
+const APP_SESSION_VIEW_KEY = 'infaqmu_session_view_v1';
 
 let supabaseClient = null;
 let isCloudConnected = false;
@@ -110,8 +112,17 @@ document.addEventListener('DOMContentLoaded', () => {
         setupStickyWaPeriodHeader();
         applySettingsToUI();
 
+        let restoredSession = false;
+        try {
+            const savedRole = sessionStorage.getItem(APP_SESSION_ROLE_KEY);
+            if (savedRole === 'admin' || savedRole === 'viewer') {
+                grantAccess(savedRole, { restoreSession: true });
+                restoredSession = true;
+            }
+        } catch (e) {}
+
         const firstPinBox = document.querySelector('.pin-box');
-        if (firstPinBox) firstPinBox.focus();
+        if (!restoredSession && firstPinBox) firstPinBox.focus();
 
         setTimeout(() => {
             syncInitialData(false).catch(() => {});
@@ -343,8 +354,9 @@ function verifyAndUnlock(enteredPin) {
     }
 }
 
-function grantAccess(role) {
+function grantAccess(role, options = {}) {
     currentRole = role;
+    try { sessionStorage.setItem(APP_SESSION_ROLE_KEY, role); } catch (e) {}
     document.getElementById('access-gate').classList.add('hidden');
     document.getElementById('main-app').classList.remove('hidden');
 
@@ -447,23 +459,35 @@ function grantAccess(role) {
     ensureTakziahMenuAndViewMounted();
     setupStickyWaPeriodHeader();
 
-    // Default view: Jamaah langsung ke 'wa' (Pratinjau Laporan InfaqMu), Admin ke 'feed'
-    if (isAdmin) {
-        switchMainView('feed');
-    } else {
-        switchMainView('wa');
+    // Pulihkan menu aktif hanya saat sesi tab yang sama dipulihkan setelah refresh.
+    let targetView = isAdmin ? 'feed' : 'wa';
+    if (options.restoreSession) {
+        try {
+            const savedView = sessionStorage.getItem(APP_SESSION_VIEW_KEY);
+            const validViews = ['feed', 'wa', 'jurnal', 'takziah', 'stats'];
+            if (validViews.includes(savedView) && (savedView !== 'feed' || isAdmin || appSettings.showFeedForViewer === true)) {
+                targetView = savedView;
+            }
+        } catch (e) {}
     }
+    switchMainView(targetView);
 
-    showToast(
-        isAdmin
-            ? `Selamat datang, Admin! Menampilkan sistem InfaqMu.`
-            : `Selamat datang! Menampilkan Pratinjau Laporan InfaqMu.`,
-        'success'
-    );
+    if (!options.restoreSession) {
+        showToast(
+            isAdmin
+                ? `Selamat datang, Admin! Menampilkan sistem InfaqMu.`
+                : `Selamat datang! Menampilkan Pratinjau Laporan InfaqMu.`,
+            'success'
+        );
+    }
 }
 
 function lockApplication() {
     currentRole = null;
+    try {
+        sessionStorage.removeItem(APP_SESSION_ROLE_KEY);
+        sessionStorage.removeItem(APP_SESSION_VIEW_KEY);
+    } catch (e) {}
     clearPinInputs();
     document.getElementById('main-app').classList.add('hidden');
     document.getElementById('access-gate').classList.remove('hidden');
@@ -501,6 +525,9 @@ function switchMainView(view) {
         }
     }
     currentMainView = view;
+    if (currentRole) {
+        try { sessionStorage.setItem(APP_SESSION_VIEW_KEY, view); } catch (e) {}
+    }
 
     const activeCls = 'flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-white/15 text-emerald-400 font-bold text-xs transition-all';
     const inactiveCls = 'flex items-center gap-1.5 px-3.5 py-2 rounded-full text-slate-400 hover:text-white font-semibold text-xs transition-all';

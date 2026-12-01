@@ -198,6 +198,7 @@ function syncTakziahPinnedTable() {
     const topBar = document.getElementById('takziah-top-scroll-bar')?.parentElement;
     const tableWrap = document.getElementById('takziah-bottom-table-scroll');
     const placeholder = document.getElementById('takziah-table-sticky-placeholder');
+    const titleBar = document.getElementById('takziah-sticky-title');
     if (!view || !topBar || !tableWrap || !placeholder || !view.getClientRects().length) {
         if (tableWrap) {
             tableWrap.style.position = '';
@@ -211,10 +212,14 @@ function syncTakziahPinnedTable() {
         return;
     }
 
+    const headerHeight = document.querySelector('#main-app header')?.getBoundingClientRect().height || 56;
+    const titleHeight = titleBar?.getBoundingClientRect().height || 0;
+    const stickyBarTop = Math.ceil(headerHeight + titleHeight + 4);
+    const stickyBarTopValue = `${stickyBarTop}px`;
+    if (topBar.style.top !== stickyBarTopValue) topBar.style.top = stickyBarTopValue;
+    if (topBar.style.zIndex !== '40') topBar.style.zIndex = '40';
     const topBarRect = topBar.getBoundingClientRect();
     const tableRect = tableWrap.getBoundingClientRect();
-    const stickyBarTop = 108;
-    const headerHeight = document.querySelector('#main-app header')?.getBoundingClientRect().height || 56;
     const pinnedTop = Math.ceil(Math.max(headerHeight, topBarRect.bottom) + 4);
     const barHasReachedStickyPosition = window.scrollY > 0 && topBarRect.top <= stickyBarTop + 1;
     const placeholderRect = placeholder.getBoundingClientRect();
@@ -233,7 +238,7 @@ function syncTakziahPinnedTable() {
         tableWrap.style.left = `${pinnedPlaceholderRect.left}px`;
         tableWrap.style.width = `${pinnedPlaceholderRect.width}px`;
         tableWrap.style.maxHeight = `calc(100vh - ${pinnedTop + 12}px)`;
-        tableWrap.style.zIndex = '20';
+        tableWrap.style.zIndex = '35';
     } else {
         tableWrap.style.position = '';
         tableWrap.style.top = '';
@@ -531,7 +536,7 @@ function renderTakziahView() {
 
     container.innerHTML = `
         <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-3.5 sm:p-4 space-y-4">
-            <div class="sticky top-[56px] z-40 -mx-3.5 sm:-mx-4 px-3.5 sm:px-4 py-2 flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-white/95 backdrop-blur-md sm:rounded-t-2xl">
+            <div id="takziah-sticky-title" class="sticky top-[56px] z-40 -mx-3.5 sm:-mx-4 px-3.5 sm:px-4 py-2 flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-white/95 backdrop-blur-md sm:rounded-t-2xl">
                 <div>
                     <h2 class="font-display font-extrabold text-base sm:text-lg text-slate-900">Manajemen Iuran Takziah</h2>
                     <p class="text-[11px] text-slate-500">
@@ -619,7 +624,7 @@ function renderTakziahView() {
             ` : ''}
 
             <div class="space-y-1">
-                <div class="sticky top-[108px] z-10 flex items-center gap-1 bg-slate-100/95 p-1 rounded-lg border border-slate-300 shadow-sm backdrop-blur-md">
+                <div class="sticky z-40 flex items-center gap-1 bg-slate-100/95 p-1 rounded-lg border border-slate-300 shadow-sm backdrop-blur-md">
                     <button type="button" onclick="scrollTakziahHorizontalBy(-240)" class="w-6 h-6 flex items-center justify-center rounded bg-white hover:bg-slate-200 border border-slate-300 text-slate-600 font-bold text-[10px] shrink-0" title="Geser Kiri">◀</button>
                     <div id="takziah-top-scroll-bar" class="flex-1 overflow-x-auto overflow-y-hidden h-4">
                         <div id="takziah-top-scroll-inner" class="h-px"></div>
