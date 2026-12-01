@@ -2889,7 +2889,7 @@ function renderJurnalView() {
                     </div>
                 </div>
                 <p id="jurnal-header-description" class="text-xs text-slate-300 mt-1 leading-relaxed">
-                    Laporan catatan keuangan resmi arus kas masuk (penerimaan), kas keluar (pengeluaran), serta saldo kas kumulatif InfaqMU.
+                    Laporan catatan keuangan resmi arus kas masuk (penerimaan), kas keluar (pengeluaran), serta saldo kas kumulatif Kas Ranting Muhammadiyah Bandar Malela.
                 </p>
             </div>
 
@@ -2926,7 +2926,7 @@ function renderJurnalView() {
         </div>
 
         <!-- FILTER & PENCARIAN CONTROLS (NO-PRINT) -->
-        <div id="jurnal-filter-sticky-section" class="bg-white rounded-2xl border border-slate-200 p-2.5 space-y-2 shadow-xs no-print">
+        <div id="jurnal-filter-sticky-section" class="bg-gradient-to-br from-amber-100 via-orange-50 to-yellow-50 rounded-2xl border border-orange-200 p-2.5 space-y-2 shadow-xs no-print">
             <div class="flex flex-wrap items-center justify-between gap-2">
                 <div class="flex items-center gap-2">
                     <span class="text-xs font-extrabold text-slate-800 flex items-center gap-1.5">
