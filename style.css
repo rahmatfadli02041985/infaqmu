@@ -13,6 +13,53 @@ body {
     font-family: 'Plus Jakarta Sans', sans-serif;
 }
 
+#access-gate.login-layout-beyond {
+    align-items: center;
+    background: #008d91;
+    background-image: linear-gradient(145deg, #00868c 0%, #007b83 58%, #087f70 100%);
+    padding: 12px;
+}
+
+#login-beyond-card {
+    background: linear-gradient(160deg, #008a90 0%, #007c84 56%, #087f70 100%);
+}
+
+.login-beyond-glow {
+    position: absolute;
+    width: 240px;
+    height: 240px;
+    border-radius: 9999px;
+    filter: blur(70px);
+    opacity: .22;
+    pointer-events: none;
+}
+
+.login-beyond-glow-one { top: 20%; right: -110px; background: #ffb52f; }
+.login-beyond-glow-two { bottom: -100px; left: -90px; background: #12d3a0; }
+
+.login-beyond-brand-mark {
+    width: min(72%, 270px);
+    filter: drop-shadow(0 14px 22px rgb(0 45 50 / 22%));
+}
+
+.login-beyond-brand-mark svg { display: block; width: 100%; }
+.login-beyond-brand-mark span { display: block; margin: -2px 0 0 8px; font-size: 12px; font-weight: 800; letter-spacing: .04em; color: rgb(255 255 255 / 92%); }
+.login-beyond-brand-mark b { color: #ffc247; }
+
+.login-service-item { display: flex; min-width: 0; flex-direction: column; align-items: center; gap: 6px; padding: 4px 1px; text-align: center; }
+.login-service-item span { display: flex; width: 44px; height: 44px; align-items: center; justify-content: center; border-radius: 9999px; font-size: 17px; font-weight: 900; }
+.login-service-item b { font-size: 10px; line-height: 1.2; }
+.login-beyond-key { border-radius: 12px; background: rgb(255 255 255 / 10%); padding: 10px; font-size: 14px; font-weight: 700; color: white; transition: background .15s, transform .15s; }
+.login-beyond-key:hover { background: rgb(255 255 255 / 20%); }
+.login-beyond-key:active { transform: scale(.96); }
+
+@media (max-height: 760px) {
+    #login-beyond-card { min-height: 0; }
+    #login-beyond-card > div.relative { padding-top: 18px; padding-bottom: 14px; }
+    .login-beyond-brand-mark { width: min(54%, 190px); margin-bottom: 14px; }
+    #login-beyond-card h1 { font-size: 23px; }
+}
+
 /* Cincin Gradasi Instagram untuk Foto Profil & Story Highlights */
 .story-ring-ig {
     background: linear-gradient(45deg, #f09433 0%, #e6683c 25%, #dc2743 50%, #cc2366 75%, #bc1888 100%);

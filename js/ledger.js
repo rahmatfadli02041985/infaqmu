@@ -281,9 +281,11 @@ async function syncInitialData(showNotification = false) {
                 orgHandle: (s.org_handle || appSettings.orgHandle).replace(/^@/, ''),
                 orgBio: s.org_bio || appSettings.orgBio,
                 viewerPin: String(s.visitor_pin || appSettings.viewerPin),
-                adminPin: String(s.admin_pin || appSettings.adminPin)
+                adminPin: String(s.admin_pin || appSettings.adminPin),
+                loginLayout: s.login_layout === 'beyond' ? 'beyond' : (s.login_layout === 'classic' ? 'classic' : appSettings.loginLayout)
             };
             if (s.show_feed_for_viewer != null) appSettings.showFeedForViewer = Boolean(s.show_feed_for_viewer);
+            if (typeof applySettingsToUI === 'function') applySettingsToUI();
             if (Array.isArray(s.activity_logs_data)) {
                 const logKey = STORAGE_KEYS.ACTIVITY_LOGS || 'infaqmu_activity_logs_v1';
                 localStorage.setItem(logKey, JSON.stringify(s.activity_logs_data.slice(0, 300)));

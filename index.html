@@ -16,7 +16,7 @@
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 
     <!-- Gaya Utama -->
-    <link rel="stylesheet" href="style.css?v=20261125a">
+    <link rel="stylesheet" href="style.css?v=20261201a">
 </head>
 <body class="min-h-screen antialiased selection:bg-emerald-200 selection:text-emerald-950">
 
@@ -27,7 +27,7 @@
     <!-- LAYAR 1: GERBANG AKSES PIN 6 DIGIT (JAMAAH & PANITIA/ADMIN)           -->
     <!-- ===================================================================== -->
     <section id="access-gate" class="min-h-screen flex items-center justify-center p-4 bg-slate-100">
-        <div class="w-full max-w-[400px] bg-white rounded-[32px] shadow-2xl overflow-hidden border border-slate-200/80">
+        <div id="login-classic-card" class="w-full max-w-[400px] bg-white rounded-[32px] shadow-2xl overflow-hidden border border-slate-200/80">
             <div class="bg-gradient-to-br from-slate-950 via-emerald-950 to-slate-900 px-6 pt-8 pb-7 text-center text-white relative overflow-hidden">
                 <div class="absolute -top-12 -right-12 w-36 h-36 rounded-full bg-emerald-500/10 pointer-events-none"></div>
                 <div class="w-20 h-20 rounded-full story-ring-ig mx-auto mb-3.5 shadow-lg">
@@ -99,6 +99,63 @@
 
             </div>
         </div>
+
+        <div id="login-beyond-card" class="hidden w-full max-w-[430px] min-h-[min(780px,calc(100dvh-24px))] rounded-[30px] overflow-hidden text-white relative shadow-2xl">
+            <div class="login-beyond-glow login-beyond-glow-one"></div>
+            <div class="login-beyond-glow login-beyond-glow-two"></div>
+            <div class="relative z-10 flex min-h-[inherit] flex-col px-6 pt-7 pb-5 sm:px-8">
+                <div class="flex items-center justify-between text-[11px] font-semibold text-white/80">
+                    <span id="beyond-clock">INFAQMU • LAYANAN JAMAAH</span>
+                    <span class="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-2.5 py-1"><span class="h-1.5 w-1.5 rounded-full bg-emerald-300"></span>Cloud</span>
+                </div>
+
+                <div class="flex flex-1 flex-col justify-center py-7">
+                    <div class="login-beyond-brand-mark mb-5" aria-label="InfaqMU">
+                        <svg viewBox="0 0 300 360" role="img" aria-hidden="true">
+                            <defs><linearGradient id="login-beyond-gradient" x1="0" y1="0" x2="0.9" y2="1"><stop offset="0" stop-color="#ffbd32"/><stop offset="0.48" stop-color="#71d5a0"/><stop offset="1" stop-color="#00b9b0"/></linearGradient></defs>
+                            <circle cx="52" cy="112" r="29" fill="url(#login-beyond-gradient)"/>
+                            <path d="M8 160h88v166a18 18 0 0 1-18 18H26a18 18 0 0 1-18-18z" fill="url(#login-beyond-gradient)"/>
+                            <text x="52" y="252" text-anchor="middle" textLength="150" lengthAdjust="spacingAndGlyphs" transform="rotate(-90 52 252)" fill="white" font-family="Inter, sans-serif" font-size="30" font-weight="800" letter-spacing="2">INFAQMU</text>
+                        </svg>
+                    </div>
+                    <p class="text-[15px] font-medium text-white/80">Assalamu’alaikum,</p>
+                    <h1 id="beyond-org-name" class="mt-1 text-[27px] leading-tight font-extrabold tracking-tight">InfaqMU Peduli</h1>
+                    <p class="mt-2 text-[17px] leading-snug text-white/80">Terus tebarkan manfaat.</p>
+
+                    <div id="beyond-pin-panel" class="hidden mt-6 rounded-2xl border border-white/20 bg-slate-950/30 p-4 backdrop-blur-md">
+                        <div class="mb-3 flex items-center justify-between gap-2">
+                            <p id="beyond-pin-prompt" class="text-xs font-bold text-white">Masukkan PIN 6 Digit</p>
+                            <button type="button" onclick="clearPinInputs()" class="text-[11px] font-semibold text-white/70 hover:text-white">Hapus PIN</button>
+                        </div>
+                        <div id="beyond-pin-slot" class="grid grid-cols-6 gap-2"></div>
+                        <p id="beyond-pin-error" class="mt-2 hidden text-center text-[11px] font-semibold text-rose-200"></p>
+                        <div class="mt-3 grid grid-cols-3 gap-1.5">
+                            <button type="button" onclick="pressKeypad('1')" class="login-beyond-key">1</button><button type="button" onclick="pressKeypad('2')" class="login-beyond-key">2</button><button type="button" onclick="pressKeypad('3')" class="login-beyond-key">3</button>
+                            <button type="button" onclick="pressKeypad('4')" class="login-beyond-key">4</button><button type="button" onclick="pressKeypad('5')" class="login-beyond-key">5</button><button type="button" onclick="pressKeypad('6')" class="login-beyond-key">6</button>
+                            <button type="button" onclick="pressKeypad('7')" class="login-beyond-key">7</button><button type="button" onclick="pressKeypad('8')" class="login-beyond-key">8</button><button type="button" onclick="pressKeypad('9')" class="login-beyond-key">9</button>
+                            <button type="button" onclick="clearPinInputs()" class="login-beyond-key text-xs">Reset</button><button type="button" onclick="pressKeypad('0')" class="login-beyond-key">0</button><button type="button" onclick="backspaceKeypad()" class="login-beyond-key text-xs">⌫</button>
+                        </div>
+                        <button type="button" onclick="togglePinVisibility()" class="mt-3 w-full text-[11px] font-semibold text-white/70">Tampilkan / sembunyikan angka PIN</button>
+                        <button type="button" onclick="submitBeyondPin()" class="mt-3 w-full rounded-xl bg-white py-3 text-sm font-extrabold text-teal-900 shadow-lg transition hover:bg-teal-50">Masuk ke Aplikasi</button>
+                    </div>
+
+                    <button id="beyond-login-button" type="button" onclick="toggleBeyondLoginPanel(true)" class="mt-6 inline-flex w-fit items-center gap-3 rounded-full bg-white px-5 py-3 text-sm font-extrabold text-slate-900 shadow-lg transition hover:-translate-y-0.5 hover:shadow-xl">
+                        Login <span class="flex h-6 w-6 items-center justify-center rounded-full bg-teal-50 text-teal-800">↗</span>
+                    </button>
+                </div>
+
+                <div class="grid grid-cols-3 gap-2 rounded-[22px] bg-white/95 p-3 text-slate-800 shadow-xl">
+                    <div class="login-service-item"><span class="bg-amber-100 text-amber-700">Rp</span><b>Jurnal Kas</b></div>
+                    <div class="login-service-item"><span class="bg-sky-100 text-sky-700">▤</span><b>Laporan</b></div>
+                    <div class="login-service-item"><span class="bg-rose-100 text-rose-700">♡</span><b>Iuran</b></div>
+                </div>
+                <div class="mt-4 flex items-center justify-between text-[10px] font-medium text-white/65">
+                    <span id="beyond-org-handle">Transparansi & layanan jamaah</span>
+                    <span>Terhubung ke Cloud</span>
+                </div>
+            </div>
+        </div>
+        <button id="beyond-preview-back" type="button" onclick="exitLoginPreview()" class="hidden fixed right-5 top-5 z-50 rounded-full bg-slate-900/75 px-4 py-2 text-[11px] font-bold text-white shadow-lg backdrop-blur hover:bg-slate-900">Kembali ke Pengaturan</button>
     </section>
 
     <!-- ===================================================================== -->
@@ -933,6 +990,15 @@
                 </div>
 
                 <div class="space-y-2.5">
+                    <div class="p-3.5 rounded-2xl bg-teal-50 border border-teal-200 space-y-2">
+                        <label for="set-login-layout" class="block text-xs font-bold text-teal-950">Tampilan Halaman Login</label>
+                        <select id="set-login-layout" class="w-full rounded-xl border border-teal-200 bg-white px-3 py-2 text-xs font-semibold text-slate-800 outline-none focus:border-teal-600">
+                            <option value="classic">Tampilan InfaqMU saat ini</option>
+                            <option value="beyond">Tampilan sapaan & menu layanan</option>
+                        </select>
+                        <p class="text-[10px] leading-relaxed text-teal-800">Pilihan kedua memakai latar teal, sapaan lembaga, tombol login, dan kartu menu layanan.</p>
+                        <button type="button" onclick="previewLoginLayout()" class="w-full rounded-xl bg-teal-700 px-3 py-2 text-[11px] font-bold text-white shadow-sm transition hover:bg-teal-800">Lihat Pratinjau Halaman Login</button>
+                    </div>
                     <div class="grid grid-cols-2 gap-2">
                         <div>
                             <label class="block text-xs font-bold text-slate-700 mb-1">Nama Lembaga</label>
@@ -1047,10 +1113,10 @@
 
     <!-- SKRIP APLIKASI TERMODULARISASI -->
     <script src="js/config.js?v=20261127d"></script>
-    <script src="js/ledger.js?v=20261201a"></script>
+    <script src="js/ledger.js?v=20261201b"></script>
     <script src="js/wa-report.js?v=20261127d"></script>
     <script src="js/takziah.js?v=20261201b"></script>
     <script src="js/jurnal.js?v=20261201e"></script>
-    <script src="js/app.js?v=20261201b"></script>
+    <script src="js/app.js?v=20261201c"></script>
 </body>
 </html>

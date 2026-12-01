@@ -15,7 +15,8 @@ let appSettings = {
     orgBio: 'Laporan Transparansi Penerimaan & Penyaluran Infaq Sedekah • Terverifikasi Bendahara',
     viewerPin: '112233',
     adminPin: '999999',
-    showFeedForViewer: false
+    showFeedForViewer: false,
+    loginLayout: 'classic'
 };
 
 let transactions = [];
@@ -234,11 +235,28 @@ function escapeHtml(str) {
 // --- GERBANG PIN 6 DIGIT ---
 function applySettingsToUI() {
     const cleanHandle = appSettings.orgHandle.replace(/^@/, '');
+    appSettings.loginLayout = appSettings.loginLayout === 'beyond' ? 'beyond' : 'classic';
     document.getElementById('gate-org-name').textContent = appSettings.orgName;
     document.getElementById('gate-org-handle').textContent = `@${cleanHandle} • Berita & Transparansi`;
     document.getElementById('header-org-name').textContent = appSettings.orgName;
     document.getElementById('header-org-handle').textContent = cleanHandle;
     document.getElementById('header-org-bio').textContent = appSettings.orgBio;
+    const gate = document.getElementById('access-gate');
+    const classicCard = document.getElementById('login-classic-card');
+    const beyondCard = document.getElementById('login-beyond-card');
+    const layoutSelect = document.getElementById('set-login-layout');
+    const useBeyond = appSettings.loginLayout === 'beyond';
+    gate?.classList.toggle('login-layout-beyond', useBeyond);
+    classicCard?.classList.toggle('hidden', useBeyond);
+    beyondCard?.classList.toggle('hidden', !useBeyond);
+    if (layoutSelect && layoutSelect.value !== appSettings.loginLayout) layoutSelect.value = appSettings.loginLayout;
+    const beyondOrgName = document.getElementById('beyond-org-name');
+    const beyondOrgHandle = document.getElementById('beyond-org-handle');
+    const beyondClock = document.getElementById('beyond-clock');
+    if (beyondOrgName) beyondOrgName.textContent = appSettings.orgName;
+    if (beyondOrgHandle) beyondOrgHandle.textContent = `@${cleanHandle} • Transparansi & layanan jamaah`;
+    if (beyondClock) beyondClock.textContent = `${appSettings.orgName.toUpperCase()} • LAYANAN JAMAAH`;
+    mountBeyondPinInputs();
     // Tampilkan / sembunyikan menu Beranda untuk Jamaah/Viewer jika sedang login
     if (currentRole) {
         const isAdmin = currentRole === 'admin';
@@ -253,6 +271,76 @@ function applySettingsToUI() {
             navFeedBtn.classList.toggle('flex', canSeeFeed);
         }
     }
+}
+
+function mountBeyondPinInputs() {
+    const slot = document.getElementById('beyond-pin-slot');
+    const source = document.getElementById('pin-inputs-container');
+    if (!slot || !source || slot.childElementCount) return;
+    Array.from(source.querySelectorAll('.pin-box')).forEach((_, index) => {
+        const input = document.createElement('input');
+        input.type = document.getElementById('toggle-show-pin')?.checked ? 'text' : 'password';
+        input.inputMode = 'numeric';
+        input.maxLength = 1;
+        input.className = 'beyond-pin-box h-11 w-full rounded-xl border border-white/25 bg-white/10 text-center text-lg font-extrabold text-white outline-none focus:border-amber-300 focus:ring-2 focus:ring-amber-200/40';
+        input.setAttribute('aria-label', `Digit PIN ${index + 1}`);
+        input.addEventListener('input', () => {
+            input.value = input.value.replace(/[^0-9]/g, '').slice(-1);
+            const boxes = getActivePinBoxes();
+            if (input.value && index < boxes.length - 1) boxes[index + 1].focus();
+            if (index === boxes.length - 1 && input.value) submitBeyondPin();
+        });
+        input.addEventListener('keydown', event => {
+            const boxes = getActivePinBoxes();
+            if (event.key === 'Backspace' && !input.value && index > 0) boxes[index - 1].focus();
+        });
+        slot.appendChild(input);
+    });
+}
+
+function isBeyondLoginActive() {
+    return appSettings.loginLayout === 'beyond' && !document.getElementById('login-beyond-card')?.classList.contains('hidden');
+}
+
+function getActivePinBoxes() {
+    const selector = isBeyondLoginActive() ? '#beyond-pin-slot .beyond-pin-box' : '#pin-inputs-container .pin-box';
+    return Array.from(document.querySelectorAll(selector));
+}
+
+function toggleBeyondLoginPanel(show) {
+    const panel = document.getElementById('beyond-pin-panel');
+    const button = document.getElementById('beyond-login-button');
+    panel?.classList.toggle('hidden', !show);
+    button?.classList.toggle('hidden', show);
+    if (show) getActivePinBoxes()[0]?.focus();
+}
+
+function submitBeyondPin() {
+    const pin = getActivePinBoxes().map(box => box.value).join('');
+    const error = document.getElementById('beyond-pin-error');
+    if (error) error.classList.add('hidden');
+    verifyAndUnlock(pin);
+}
+
+function previewLoginLayout() {
+    const selected = document.getElementById('set-login-layout')?.value;
+    appSettings.loginLayout = selected === 'beyond' ? 'beyond' : 'classic';
+    applySettingsToUI();
+    document.getElementById('main-app')?.classList.add('hidden');
+    const gate = document.getElementById('access-gate');
+    gate?.classList.remove('hidden');
+    document.getElementById('beyond-preview-back')?.classList.toggle('hidden', currentRole !== 'admin');
+    if (appSettings.loginLayout === 'beyond') {
+        document.getElementById('beyond-pin-panel')?.classList.add('hidden');
+        document.getElementById('beyond-login-button')?.classList.remove('hidden');
+    }
+}
+
+function exitLoginPreview() {
+    document.getElementById('beyond-preview-back')?.classList.add('hidden');
+    document.getElementById('access-gate')?.classList.add('hidden');
+    document.getElementById('main-app')?.classList.remove('hidden');
+    openSecurityModal();
 }
 
 function switchGateRole(role) {
@@ -273,8 +361,9 @@ function switchGateRole(role) {
 }
 
 function pressKeypad(digit) {
-    const boxes = document.querySelectorAll('.pin-box');
-    document.getElementById('pin-error-msg').classList.add('hidden');
+    const boxes = getActivePinBoxes();
+    document.getElementById('pin-error-msg')?.classList.add('hidden');
+    document.getElementById('beyond-pin-error')?.classList.add('hidden');
     for (let i = 0; i < boxes.length; i++) {
         if (!boxes[i].value) {
             boxes[i].value = digit;
@@ -289,7 +378,7 @@ function pressKeypad(digit) {
 }
 
 function backspaceKeypad() {
-    const boxes = document.querySelectorAll('.pin-box');
+    const boxes = getActivePinBoxes();
     for (let i = boxes.length - 1; i >= 0; i--) {
         if (boxes[i].value) {
             boxes[i].value = '';
@@ -318,23 +407,30 @@ function setupPinInputListeners() {
 }
 
 function clearPinInputs() {
-    document.querySelectorAll('.pin-box').forEach(b => b.value = '');
-    document.getElementById('pin-error-msg').classList.add('hidden');
+    getActivePinBoxes().forEach(b => b.value = '');
+    document.getElementById('pin-error-msg')?.classList.add('hidden');
+    document.getElementById('beyond-pin-error')?.classList.add('hidden');
 }
 
 function togglePinVisibility() {
-    const show = document.getElementById('toggle-show-pin').checked;
-    document.querySelectorAll('.pin-box').forEach(b => b.type = show ? 'text' : 'password');
+    const boxes = getActivePinBoxes();
+    if (isBeyondLoginActive()) {
+        const show = boxes[0]?.type === 'password';
+        boxes.forEach(box => box.type = show ? 'text' : 'password');
+        return;
+    }
+    const show = document.getElementById('toggle-show-pin')?.checked;
+    boxes.forEach(box => box.type = show ? 'text' : 'password');
 }
 
 function handlePinSubmit(e) {
     e.preventDefault();
-    const enteredPin = Array.from(document.querySelectorAll('.pin-box')).map(b => b.value).join('');
+    const enteredPin = getActivePinBoxes().map(b => b.value).join('');
     verifyAndUnlock(enteredPin);
 }
 
 function verifyAndUnlock(enteredPin) {
-    const errorEl = document.getElementById('pin-error-msg');
+    const errorEl = document.getElementById(isBeyondLoginActive() ? 'beyond-pin-error' : 'pin-error-msg');
     if (enteredPin.length !== 6) {
         errorEl.textContent = 'Harap lengkapi 6 digit angka PIN.';
         errorEl.classList.remove('hidden');
@@ -348,9 +444,9 @@ function verifyAndUnlock(enteredPin) {
         grantAccess('viewer');
         logAdminActivity('Login Berhasil', 'Pengguna jamaah berhasil masuk ke sistem menggunakan PIN', 'success');
     } else {
+        clearPinInputs();
         errorEl.textContent = 'Kode PIN 6 digit salah. Silakan coba lagi.';
         errorEl.classList.remove('hidden');
-        clearPinInputs();
     }
 }
 
@@ -1457,6 +1553,8 @@ function openSecurityModal() {
     document.getElementById('set-org-bio').value = appSettings.orgBio;
     document.getElementById('set-viewer-pin').value = appSettings.viewerPin;
     document.getElementById('set-admin-pin').value = appSettings.adminPin;
+    const loginLayoutSelect = document.getElementById('set-login-layout');
+    if (loginLayoutSelect) loginLayoutSelect.value = appSettings.loginLayout || 'classic';
 
     const showFeedCheck = document.getElementById('set-show-feed-viewer');
     if (showFeedCheck) showFeedCheck.checked = appSettings.showFeedForViewer === true;
@@ -1500,7 +1598,8 @@ async function handleSaveSecuritySettings(e) {
         orgBio: document.getElementById('set-org-bio').value.trim(),
         viewerPin: newViewerPin,
         adminPin: newAdminPin,
-        showFeedForViewer: document.getElementById('set-show-feed-viewer') ? document.getElementById('set-show-feed-viewer').checked : false
+        showFeedForViewer: document.getElementById('set-show-feed-viewer') ? document.getElementById('set-show-feed-viewer').checked : false,
+        loginLayout: document.getElementById('set-login-layout')?.value === 'beyond' ? 'beyond' : 'classic'
     };
 
     try {
@@ -1515,6 +1614,7 @@ async function handleSaveSecuritySettings(e) {
                 visitor_pin: newSettings.viewerPin,
                 admin_pin: newSettings.adminPin,
                 show_feed_for_viewer: newSettings.showFeedForViewer,
+                login_layout: newSettings.loginLayout,
                 wa_reports_data: waReportsStore,
                 takziah_data: takziahState,
                 jurnal_kas_data: jurnalKasState,
@@ -1531,7 +1631,11 @@ async function handleSaveSecuritySettings(e) {
         await syncInitialData(false);
         showToast('Pengaturan berhasil disimpan ke Supabase.', 'success');
     } catch (err) {
-        showToast(`Pengaturan gagal disimpan ke Supabase: ${err.message}`, 'error');
+        if (/PGRST204|schema cache|could not find the .*column/i.test(err?.message || '')) {
+            showToast('Kolom tampilan login belum tersedia. Jalankan supabase/realtime.sql di Supabase SQL Editor, lalu simpan ulang.', 'error');
+        } else {
+            showToast(`Pengaturan gagal disimpan ke Supabase: ${err.message}`, 'error');
+        }
     }
 }
 
@@ -1561,14 +1665,15 @@ function backupDatabaseToLocalDrive(format = 'json') {
             `-- ==============================================================`,
             ``,
             `-- 1. Pengaturan Lembaga`,
-            `INSERT INTO public.infaq_settings (id, org_name, org_handle, org_bio, visitor_pin, admin_pin)`,
-            `VALUES (1, ${escapeSql(appSettings.orgName)}, ${escapeSql(appSettings.orgHandle)}, ${escapeSql(appSettings.orgBio)}, ${escapeSql(appSettings.viewerPin)}, ${escapeSql(appSettings.adminPin)})`,
+            `INSERT INTO public.infaq_settings (id, org_name, org_handle, org_bio, visitor_pin, admin_pin, login_layout)`,
+            `VALUES (1, ${escapeSql(appSettings.orgName)}, ${escapeSql(appSettings.orgHandle)}, ${escapeSql(appSettings.orgBio)}, ${escapeSql(appSettings.viewerPin)}, ${escapeSql(appSettings.adminPin)}, ${escapeSql(appSettings.loginLayout || 'classic')})`,
             `ON CONFLICT (id) DO UPDATE SET`,
             `    org_name = EXCLUDED.org_name,`,
             `    org_handle = EXCLUDED.org_handle,`,
             `    org_bio = EXCLUDED.org_bio,`,
             `    visitor_pin = EXCLUDED.visitor_pin,`,
-            `    admin_pin = EXCLUDED.admin_pin;`,
+            `    admin_pin = EXCLUDED.admin_pin,`,
+            `    login_layout = EXCLUDED.login_layout;`,
             ``,
             `-- 2. Transaksi Kas & Berita Kegiatan (${transactions.length} baris)`
         ];
@@ -1679,7 +1784,7 @@ async function replaceSupabaseDataFromBackup(backupData, settings) {
 
     // Pastikan migrasi kolom modul sudah diterapkan sebelum menyentuh data transaksi.
     await supabaseRestFetch(
-        'infaq_settings?select=id,show_feed_for_viewer,wa_reports_data,takziah_data,jurnal_kas_data,jurnal_kas_categories&limit=0',
+        'infaq_settings?select=id,show_feed_for_viewer,login_layout,wa_reports_data,takziah_data,jurnal_kas_data,jurnal_kas_categories&limit=0',
         { timeout: 10000 },
         0
     );
@@ -1702,6 +1807,7 @@ async function replaceSupabaseDataFromBackup(backupData, settings) {
         visitor_pin: settings.viewerPin,
         admin_pin: settings.adminPin,
         show_feed_for_viewer: settings.showFeedForViewer === true,
+        login_layout: settings.loginLayout === 'beyond' ? 'beyond' : 'classic',
         wa_reports_data: backupData.waReportsStore,
         takziah_data: backupData.takziah,
         jurnal_kas_data: backupData.jurnalKas,
@@ -1832,7 +1938,8 @@ async function handleRestoreBackupFile(event) {
             orgHandle: String(data.settings.orgHandle || appSettings.orgHandle).replace(/^@/, ''),
             orgBio: String(data.settings.orgBio || appSettings.orgBio),
             viewerPin: String(data.settings.viewerPin || appSettings.viewerPin),
-            adminPin: String(data.settings.adminPin || appSettings.adminPin)
+            adminPin: String(data.settings.adminPin || appSettings.adminPin),
+            loginLayout: data.settings.loginLayout === 'beyond' ? 'beyond' : 'classic'
         };
         if (!/^\d{6}$/.test(restoredSettings.viewerPin) || !/^\d{6}$/.test(restoredSettings.adminPin)) {
             throw new Error('PIN pada file backup tidak valid; harus terdiri dari 6 angka.');

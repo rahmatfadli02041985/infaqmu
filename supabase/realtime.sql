@@ -3,6 +3,7 @@
 alter table public.infaq_settings
     add column if not exists show_feed_for_viewer boolean,
     add column if not exists show_quick_login boolean,
+    add column if not exists login_layout text,
     add column if not exists wa_reports_data jsonb,
     add column if not exists takziah_data jsonb,
     add column if not exists jurnal_kas_data jsonb,
