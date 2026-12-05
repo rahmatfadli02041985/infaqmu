@@ -343,18 +343,34 @@ async function submitSuggestion(event) {
     }
     try {
         const device = await getSuggestionDeviceInfo();
-        await supabaseRestFetch('rpc/submit_app_suggestion', {
-            method: 'POST',
-            headers: { Prefer: 'return=representation' },
-            body: { p_name: name, p_category: category, p_message: message, p_device: device }
-        });
+        let deviceMetadataSaved = true;
+        try {
+            await supabaseRestFetch('rpc/submit_app_suggestion', {
+                method: 'POST',
+                headers: { Prefer: 'return=representation' },
+                body: { p_name: name, p_category: category, p_message: message, p_device: device }
+            }, 0);
+        } catch (rpcError) {
+            const rpcErrorText = rpcError?.message || '';
+            if (!/42883|No function matches the given name and argument types/i.test(rpcErrorText)) throw rpcError;
+
+            // Versi SQL lama menerima tiga argumen; gunakan sementara agar masukan tetap terkirim.
+            await supabaseRestFetch('rpc/submit_app_suggestion', {
+                method: 'POST',
+                headers: { Prefer: 'return=representation' },
+                body: { p_name: name, p_category: category, p_message: message }
+            }, 0);
+            deviceMetadataSaved = false;
+        }
         await refreshSuggestionsFromCloud();
         document.getElementById('suggestion-form')?.reset();
         if (currentRole === 'admin') renderAdminSuggestionList();
-        showToast('Terima kasih, masukan Anda berhasil dikirim.', 'success');
+        showToast(deviceMetadataSaved
+            ? 'Terima kasih, masukan Anda berhasil dikirim.'
+            : 'Masukan terkirim. Jalankan supabase/realtime.sql agar IP dan perangkat ikut tercatat.', 'success');
     } catch (error) {
         const messageText = error?.message || 'Gagal mengirim masukan.';
-        if (/PGRST202|function .*submit_app_suggestion|schema cache/i.test(messageText)) {
+        if (/PGRST202|42883|No function matches the given name and argument types|function .*submit_app_suggestion|schema cache/i.test(messageText)) {
             showToast('Fitur kotak masukan belum aktif di Cloud. Jalankan supabase/realtime.sql, lalu muat ulang aplikasi.', 'error');
         } else {
             showToast(`Masukan gagal dikirim: ${messageText}`, 'error');
