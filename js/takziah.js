@@ -154,6 +154,12 @@ function getTakziahKeteranganAndCount(tunggakan, nominal) {
     return { text: `Kurang ${kali}x`, isLunas: false, kurangKali: kali };
 }
 
+function getTakziahMembersSortedByName() {
+    return [...(takziahState.members || [])].sort((memberA, memberB) =>
+        String(memberA.name || '').localeCompare(String(memberB.name || ''), 'id', { sensitivity: 'base' })
+    );
+}
+
 function setupTakziahDualHorizontalScroll() {
     const topBar = document.getElementById('takziah-top-scroll-bar');
     const topInner = document.getElementById('takziah-top-scroll-inner');
@@ -390,7 +396,7 @@ function renderTakziahView() {
     if (currentPaymentDate?.value) takziahPaymentFormState.date = currentPaymentDate.value;
     const nominal = Number(takziahState.nominalPerMusibah) || 10000;
     const events = takziahState.events || [];
-    const members = takziahState.members || [];
+    const members = getTakziahMembersSortedByName();
     const totalWajibPerAnggota = events.length * nominal;
 
     let grandTotalBayar = 0;
@@ -717,6 +723,7 @@ async function resetAllTakziahPayments() {
         cancelText: 'Batal'
     });
     if (!confirmed) return;
+    if (!await confirmAdminPinForDeletion('mereset pembayaran Iuran Takziah')) return;
 
     // Let any earlier queued saves finish before the reset writes its snapshots.
     if (typeof sharedStateSaveQueue !== 'undefined') await sharedStateSaveQueue;
@@ -882,6 +889,8 @@ async function toggleTakziahPayment(memberId, eventId) {
         return;
     }
 
+    if (!await confirmAdminPinForDeletion('membatalkan pembayaran Iuran Takziah')) return;
+
     const prevScrollLeft = document.getElementById('takziah-bottom-table-scroll')?.scrollLeft || 0;
     member.payments[eventId] = 0;
     delete member.paymentDates[eventId];
@@ -960,6 +969,7 @@ async function deleteTakziahMember(memberId) {
         confirmText: 'Hapus'
     });
     if (!ok) return;
+    if (!await confirmAdminPinForDeletion('menghapus anggota Iuran Takziah')) return;
     if (typeof syncTakziahPaymentsToJournal === 'function') {
         syncTakziahPaymentsToJournal([
             ...(takziahState.paymentTransactions || []).filter(tx => tx.memberId === memberId).map(transaction => ({ transaction, remove: true })),
@@ -1037,6 +1047,7 @@ async function deleteTakziahEvent(eventId) {
         confirmText: 'Hapus'
     });
     if (!ok) return;
+    if (!await confirmAdminPinForDeletion('menghapus kolom musibah')) return;
 
     const transactionChanges = [];
     (takziahState.paymentTransactions || []).filter(tx => (tx.eventIds || []).includes(eventId)).forEach(transaction => {
@@ -1106,7 +1117,7 @@ function copyTakziahWaSummary() {
         "======================================"
     ];
 
-    takziahState.members.forEach((m, idx) => {
+    getTakziahMembersSortedByName().forEach((m, idx) => {
         const bayar = events.reduce((acc, ev) => acc + Number((m.payments && m.payments[ev.id]) || 0), 0);
         const tunggakan = Math.max(0, totalWajib - bayar);
         const ket = getTakziahKeteranganAndCount(tunggakan, nominal).text;
@@ -1130,7 +1141,7 @@ function exportTakziahCSV() {
     const headers = ['No', 'Nama Anggota', ...events.map(e => `"${e.label} (${e.date})"`), 'Total Bayar', 'Tunggakan', 'Keterangan'];
     const rows = [headers.join(',')];
 
-    takziahState.members.forEach((m, idx) => {
+    getTakziahMembersSortedByName().forEach((m, idx) => {
         const evVals = events.map(ev => Number((m.payments && m.payments[ev.id]) || 0));
         const bayar = evVals.reduce((a, b) => a + b, 0);
         const tunggakan = Math.max(0, totalWajib - bayar);
@@ -1148,7 +1159,7 @@ function exportTakziahCSV() {
 function printTakziahReport() {
     const nominal = Number(takziahState.nominalPerMusibah) || 10000;
     const events = takziahState.events || [];
-    const members = takziahState.members || [];
+    const members = getTakziahMembersSortedByName();
     const totalDuePerMember = events.length * nominal;
     const eventTotals = Array(events.length).fill(0);
     let grandTotalPaid = 0;

@@ -99,6 +99,45 @@ function showInAppDialog({ title = 'Konfirmasi', message = '', inputDefault = nu
     });
 }
 
+async function confirmAdminPinForDeletion(actionLabel = 'menghapus data') {
+    if (currentRole !== 'admin') return false;
+    const inputEl = document.getElementById('inapp-dialog-input');
+    if (!inputEl) return false;
+    const oldType = inputEl.type;
+    const oldInputMode = inputEl.getAttribute('inputmode');
+    const oldMaxLength = inputEl.getAttribute('maxlength');
+    inputEl.type = 'password';
+    inputEl.setAttribute('inputmode', 'numeric');
+    inputEl.setAttribute('maxlength', '6');
+    inputEl.autocomplete = 'current-password';
+
+    let enteredPin = null;
+    try {
+        enteredPin = await showInAppDialog({
+            title: 'Verifikasi PIN Admin',
+            message: `Masukkan PIN Admin 6 digit untuk melanjutkan ${actionLabel}.`,
+            inputDefault: '',
+            confirmText: 'Verifikasi',
+            cancelText: 'Batal'
+        });
+    } finally {
+        inputEl.value = '';
+        inputEl.type = oldType;
+        if (oldInputMode === null) inputEl.removeAttribute('inputmode');
+        else inputEl.setAttribute('inputmode', oldInputMode);
+        if (oldMaxLength === null) inputEl.removeAttribute('maxlength');
+        else inputEl.setAttribute('maxlength', oldMaxLength);
+        inputEl.autocomplete = '';
+    }
+
+    if (enteredPin === null || enteredPin === false) return false;
+    if (String(enteredPin).trim() !== String(appSettings.adminPin)) {
+        showToast('PIN Admin salah. Penghapusan dibatalkan.', 'error');
+        return false;
+    }
+    return true;
+}
+
 document.addEventListener('DOMContentLoaded', () => {
     try {
         loadLocalFallbackData();

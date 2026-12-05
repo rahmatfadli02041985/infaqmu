@@ -2483,12 +2483,22 @@ function saveJurnalCategoryState(skipCloud = false) {
     }
 }
 
-function resetJurnalKasToDefault() {
+async function resetJurnalKasToDefault() {
     if (!confirm('Apakah Anda yakin ingin memulihkan 191 data Jurnal Kas ke data awal?')) return;
-    jurnalKasState = JSON.parse(JSON.stringify(INITIAL_JURNAL_KAS));
+    if (!await confirmAdminPinForDeletion('mereset data Jurnal Kas')) return;
+    const linkedTakziahItems = (jurnalKasState || []).filter(isTakziahLinkedJurnalItem);
+    const defaultItems = JSON.parse(JSON.stringify(INITIAL_JURNAL_KAS));
+    const mergedItems = new Map(defaultItems.map(item => [item.id, item]));
+    linkedTakziahItems.forEach(item => mergedItems.set(item.id, item));
+    jurnalKasState = Array.from(mergedItems.values());
+    renumberJurnalTransactionsByDate(true);
     saveJurnalKasState();
     renderJurnalView();
-    showToast('Data Jurnal Kas berhasil dipulihkan ke 191 data resmi!', 'success');
+    showToast(`Data Jurnal Kas dipulihkan; ${linkedTakziahItems.length} transaksi Iuran Takziah tetap tersimpan.`, 'success');
+}
+
+function isTakziahLinkedJurnalItem(item) {
+    return String(item?.sourceKey || '').startsWith('takziah');
 }
 
 function getJurnalTransactionIsoDate(item) {
@@ -3090,10 +3100,11 @@ function renderJurnalView() {
                         ` : filtered.map((item, idx) => {
                             const isMasuk = item.in > 0;
                             const isKeluar = item.out > 0;
+                            const isTakziahLinked = isTakziahLinkedJurnalItem(item);
                             const catBadgeCls = getJurnalCategoryBadgeClass(item.category);
                             const rowBg = idx % 2 === 1 ? 'bg-slate-100/75' : 'bg-white';
                             return `
-                                <tr class="${rowBg} hover:bg-emerald-50/80 transition-colors ${isAdmin ? 'cursor-pointer' : ''}" ${isAdmin ? `onclick="if (!event.target.closest('button')) openEditJurnalModal('${item.id}')"` : ''}>
+                                <tr class="${rowBg} hover:bg-emerald-50/80 transition-colors ${isAdmin && !isTakziahLinked ? 'cursor-pointer' : ''}" ${isAdmin && !isTakziahLinked ? `onclick="if (!event.target.closest('button')) openEditJurnalModal('${item.id}')"` : ''}>
                                     <td class="py-2.5 px-2.5 text-center text-slate-500 font-bold border-r border-slate-200/80">
                                         ${item.no}
                                     </td>
@@ -3108,14 +3119,18 @@ function renderJurnalView() {
                                             </span>
                                             ${isAdmin ? `
                                                 <div class="inline-flex items-center gap-1.5 no-print" onclick="event.stopPropagation()">
-                                                    <button type="button" onclick="openEditJurnalModal('${item.id}')" title="Ubah Transaksi #${item.no}" class="px-2 py-0.5 rounded-md bg-amber-50 hover:bg-amber-100 text-amber-800 text-[10px] font-bold border border-amber-300 transition-colors inline-flex items-center gap-1 shadow-2xs">
+                                                    <button type="button" onclick="openEditJurnalModal('${item.id}')" ${isTakziahLinked ? 'disabled title="Ubah transaksi ini dari tabel Iuran Takziah"' : `title="Ubah Transaksi #${item.no}"`} class="px-2 py-0.5 rounded-md ${isTakziahLinked ? 'bg-slate-100 text-slate-400 cursor-not-allowed' : 'bg-amber-50 hover:bg-amber-100 text-amber-800'} text-[10px] font-bold border border-amber-300 transition-colors inline-flex items-center gap-1 shadow-2xs">
                                                         <svg class="w-3 h-3 text-amber-700" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
                                                         <span>Ubah</span>
                                                     </button>
-                                                    <button type="button" onclick="confirmDeleteJurnalItem('${item.id}')" title="Hapus Transaksi #${item.no}" class="px-2 py-0.5 rounded-md bg-rose-50 hover:bg-rose-100 text-rose-800 text-[10px] font-bold border border-rose-300 transition-colors inline-flex items-center gap-1 shadow-2xs">
-                                                        <svg class="w-3 h-3 text-rose-700" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
-                                                        <span>Hapus</span>
-                                                    </button>
+                                                    ${isTakziahLinked ? `
+                                                        <span title="Transaksi ini dikelola dari tabel Iuran Takziah" class="px-2 py-0.5 rounded-md bg-sky-50 text-sky-700 text-[10px] font-semibold border border-sky-200">Dikelola dari Iuran Takziah</span>
+                                                    ` : `
+                                                        <button type="button" onclick="confirmDeleteJurnalItem('${item.id}')" title="Hapus Transaksi #${item.no}" class="px-2 py-0.5 rounded-md bg-rose-50 hover:bg-rose-100 text-rose-800 text-[10px] font-bold border border-rose-300 transition-colors inline-flex items-center gap-1 shadow-2xs">
+                                                            <svg class="w-3 h-3 text-rose-700" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+                                                            <span>Hapus</span>
+                                                        </button>
+                                                    `}
                                                 </div>
                                             ` : ''}
                                         </div>
@@ -3633,6 +3648,10 @@ function openEditJurnalModal(itemId) {
     if (currentRole !== 'admin') return;
     const item = jurnalKasState.find(it => it.id === itemId);
     if (!item) return;
+    if (isTakziahLinkedJurnalItem(item)) {
+        showToast('Transaksi pembayaran Iuran Takziah hanya dapat diubah dari tabel Iuran Takziah.', 'info');
+        return;
+    }
 
     let isoDateVal = item.isoDate;
     if (!isoDateVal && item.date) {
@@ -3709,6 +3728,11 @@ function handleUpdateJurnalTransaction(e, itemId) {
 
     const item = jurnalKasState.find(it => it.id === itemId);
     if (!item) return;
+    if (isTakziahLinkedJurnalItem(item)) {
+        showToast('Transaksi pembayaran Iuran Takziah hanya dapat diubah dari tabel Iuran Takziah.', 'info');
+        closeEditJurnalModal();
+        return;
+    }
 
     const dateVal = document.getElementById('edit-jurnal-date').value;
     const typeVal = document.getElementById('edit-jurnal-type').value;
@@ -3746,6 +3770,10 @@ async function confirmDeleteJurnalItem(itemId) {
     if (currentRole !== 'admin') return;
     const item = jurnalKasState.find(it => it.id === itemId);
     if (!item) return;
+    if (isTakziahLinkedJurnalItem(item)) {
+        showToast('Transaksi pembayaran Iuran Takziah hanya dapat dihapus dari tabel Iuran Takziah.', 'info');
+        return;
+    }
 
     const typeLabel = item.type === 'in' ? 'Kas Masuk (+)' : 'Kas Keluar (-)';
     const ok = await showInAppDialog({
@@ -3755,6 +3783,7 @@ async function confirmDeleteJurnalItem(itemId) {
         cancelText: 'Batal'
     });
     if (!ok) return;
+    if (!await confirmAdminPinForDeletion('menghapus transaksi Jurnal Kas')) return;
 
     const deletedNo = item.no;
     jurnalKasState = jurnalKasState.filter(it => it.id !== itemId);
