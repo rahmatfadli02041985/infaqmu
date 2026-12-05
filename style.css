@@ -13,6 +13,82 @@ body {
     font-family: 'Plus Jakarta Sans', sans-serif;
 }
 
+.suggestions-icon-button {
+    position: relative;
+    color: #047857;
+    background: linear-gradient(145deg, #ecfdf5 0%, #ccfbf1 100%);
+    box-shadow: 0 0 0 1px rgb(16 185 129 / 18%), 0 2px 8px rgb(13 148 136 / 14%);
+    animation: suggestionsIconBlink 2.6s ease-in-out infinite;
+}
+
+.suggestions-icon-button.is-hint-visible::after {
+    position: absolute;
+    z-index: 60;
+    top: calc(100% + 10px);
+    right: -8px;
+    width: max-content;
+    max-width: min(220px, calc(100vw - 24px));
+    border: 1px solid rgb(255 255 255 / 22%);
+    border-radius: 10px;
+    padding: 8px 11px;
+    background: linear-gradient(135deg, #065f46, #0f766e);
+    box-shadow: 0 8px 20px rgb(15 23 42 / 22%);
+    color: #fff;
+    content: attr(data-hint);
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 1.25;
+    pointer-events: none;
+    animation: suggestionsHintIn .18s ease-out both;
+}
+
+.suggestions-icon-button.is-hint-visible::before {
+    position: absolute;
+    z-index: 61;
+    top: calc(100% + 4px);
+    right: 5px;
+    width: 12px;
+    height: 12px;
+    background: #087064;
+    content: '';
+    pointer-events: none;
+    transform: rotate(45deg);
+    animation: suggestionsHintFadeIn .18s ease-out both;
+}
+
+.suggestions-icon-button:hover,
+.suggestions-icon-button:focus-visible {
+    color: #c2410c;
+    background: linear-gradient(145deg, #fff7ed 0%, #fed7aa 100%);
+    outline: 2px solid rgb(249 115 22 / 35%);
+    outline-offset: 2px;
+}
+
+@keyframes suggestionsIconBlink {
+    0%, 76%, 100% {
+        color: #047857;
+        box-shadow: 0 0 0 1px rgb(16 185 129 / 18%), 0 2px 8px rgb(13 148 136 / 14%);
+    }
+    84%, 92% {
+        color: #c2410c;
+        box-shadow: 0 0 0 4px rgb(249 115 22 / 10%), 0 0 14px rgb(249 115 22 / 48%);
+    }
+}
+
+@keyframes suggestionsHintIn {
+    from { opacity: 0; transform: translateY(-4px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes suggestionsHintFadeIn {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .suggestions-icon-button { animation: none; }
+}
+
 #access-gate.login-layout-beyond {
     align-items: center;
     background: #008d91;

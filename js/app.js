@@ -21,6 +21,8 @@ let appSettings = {
 
 let transactions = [];
 let waReportsStore = {};
+let suggestionItems = [];
+let suggestionsHintShown = false;
 let likedTxIds = new Set();
 let currentRole = null;
 let selectedGateRole = 'viewer';
@@ -141,6 +143,7 @@ async function confirmAdminPinForDeletion(actionLabel = 'menghapus data') {
 document.addEventListener('DOMContentLoaded', () => {
     try {
         loadLocalFallbackData();
+        loadLocalSuggestionItems();
         loadTakziahState();
         if (typeof loadJurnalKasState === 'function') loadJurnalKasState();
         ensureTakziahMenuAndViewMounted();
@@ -178,6 +181,206 @@ function formatIndoDots(num) {
         minimumFractionDigits: 0,
         maximumFractionDigits: 0
     }).format(Math.round(Number(num) || 0));
+}
+
+function loadLocalSuggestionItems() {
+    try {
+        const saved = JSON.parse(localStorage.getItem('infaqmu_suggestions_v1') || '[]');
+        suggestionItems = Array.isArray(saved) ? saved : [];
+    } catch (e) {
+        suggestionItems = [];
+    }
+}
+
+function saveLocalSuggestionItems() {
+    try { localStorage.setItem('infaqmu_suggestions_v1', JSON.stringify(suggestionItems)); } catch (e) {}
+}
+
+function showSuggestionsHintOnce() {
+    if (suggestionsHintShown) return;
+    const button = document.querySelector('.suggestions-icon-button');
+    if (!button) return;
+    suggestionsHintShown = true;
+    button.classList.add('is-hint-visible');
+    window.setTimeout(() => button.classList.remove('is-hint-visible'), 5000);
+}
+
+function openSuggestionsModal() {
+    const modal = document.getElementById('suggestions-modal');
+    if (!modal) return;
+    modal.classList.remove('hidden');
+    modal.classList.add('flex');
+    const isAdmin = currentRole === 'admin';
+    const form = document.getElementById('suggestion-form');
+    const adminSection = document.getElementById('suggestions-admin-section');
+    const description = document.getElementById('suggestions-modal-description');
+    form?.classList.toggle('hidden', isAdmin);
+    adminSection?.classList.toggle('hidden', !isAdmin);
+    if (description) description.textContent = isAdmin
+        ? 'Tinjau masukan yang dikirim oleh pengguna aplikasi.'
+        : 'Sampaikan ide atau kendala untuk membantu kami memperbaiki aplikasi.';
+    if (isAdmin) {
+        renderAdminSuggestionList();
+        refreshSuggestionsFromCloud().then(renderAdminSuggestionList).catch(() => {});
+    }
+}
+
+function closeSuggestionsModal() {
+    const modal = document.getElementById('suggestions-modal');
+    modal?.classList.add('hidden');
+    modal?.classList.remove('flex');
+}
+
+function renderAdminSuggestionList() {
+    if (currentRole !== 'admin') return;
+    const list = document.getElementById('suggestions-admin-list');
+    const count = document.getElementById('suggestions-count');
+    if (!list || !count) return;
+    const sorted = [...suggestionItems].sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+    count.textContent = `${sorted.length} masukan`;
+    if (!sorted.length) {
+        list.innerHTML = '<div class="rounded-xl border border-dashed border-slate-200 p-5 text-center text-[11px] text-slate-400">Belum ada masukan yang diterima.</div>';
+        return;
+    }
+    list.innerHTML = sorted.map(item => {
+        const isReviewed = item.status === 'ditinjau';
+        const dateText = item.createdAt ? new Date(item.createdAt).toLocaleString('id-ID') : 'Waktu tidak tersedia';
+        return `
+            <article class="rounded-xl border ${isReviewed ? 'border-orange-200 bg-orange-50/60' : 'border-orange-300 bg-gradient-to-br from-orange-50 via-amber-50 to-white'} p-3 shadow-sm shadow-orange-100/70">
+                <div class="flex items-start justify-between gap-2">
+                    <div class="min-w-0">
+                        <div class="flex flex-wrap items-center gap-1.5">
+                            <span class="rounded-full bg-orange-100 px-2 py-0.5 text-[10px] font-bold text-orange-900">${escapeHtml(item.category || 'Saran')}</span>
+                            <span class="text-[10px] font-semibold text-slate-600">${escapeHtml(item.name || 'Anonim')}</span>
+                        </div>
+                        <p class="mt-1 text-[10px] text-slate-400">${escapeHtml(dateText)}</p>
+                    </div>
+                    ${isReviewed ? '<span class="shrink-0 rounded-full bg-orange-100 px-2 py-1 text-[9px] font-bold text-orange-900">Ditinjau</span>' : `<button type="button" onclick="markSuggestionReviewed('${escapeHtml(item.id)}')" class="shrink-0 rounded-lg bg-white px-2.5 py-1.5 text-[10px] font-bold text-orange-800 shadow-sm hover:bg-orange-100">Tandai ditinjau</button>`}
+                </div>
+                <div class="mt-2 grid gap-1 rounded-lg bg-white/80 px-2.5 py-2 text-[10px] text-slate-500 sm:grid-cols-2">
+                    <p><span class="font-bold text-slate-600">IP:</span> ${escapeHtml(item.ip || 'Tidak tersedia')}</p>
+                    <p><span class="font-bold text-slate-600">Perangkat:</span> ${escapeHtml([item.device?.brand, item.device?.model].filter(Boolean).join(' ') || item.device?.label || 'Tidak terdeteksi')}</p>
+                    <p><span class="font-bold text-slate-600">Sistem:</span> ${escapeHtml(item.device?.os || 'Tidak terdeteksi')}</p>
+                    <p><span class="font-bold text-slate-600">Browser:</span> ${escapeHtml(item.device?.browser || 'Tidak terdeteksi')}</p>
+                </div>
+                <p class="mt-2 whitespace-pre-wrap break-words text-sm font-medium leading-relaxed text-blue-950">${escapeHtml(item.message || '')}</p>
+            </article>
+        `;
+    }).join('');
+}
+
+async function refreshSuggestionsFromCloud() {
+    const rows = await supabaseRestFetch('infaq_settings?id=eq.1&select=suggestions_data', { timeout: 10000 });
+    if (!Array.isArray(rows) || rows.length === 0) throw new Error('Data masukan Cloud tidak ditemukan.');
+    suggestionItems = Array.isArray(rows[0].suggestions_data) ? rows[0].suggestions_data : [];
+    saveLocalSuggestionItems();
+    return suggestionItems;
+}
+
+async function getSuggestionDeviceInfo() {
+    const ua = navigator.userAgent || '';
+    let hints = {};
+    try {
+        if (navigator.userAgentData?.getHighEntropyValues) {
+            hints = await navigator.userAgentData.getHighEntropyValues(['model', 'platform', 'mobile']);
+        }
+    } catch (e) {}
+
+    const modelFromUa = ua.match(/Android[^;)]*;\s*([^;)]+)/i)?.[1]?.trim() || '';
+    let model = String(hints.model || modelFromUa).trim();
+    if (/^(k|wv|linux|android|unknown|\d+\s*x\s*\d+)$/i.test(model) || /build\//i.test(model)) model = '';
+    const brandRules = [
+        ['Samsung', /samsung|\bsm-[a-z0-9]+|\bgt-[a-z0-9]+/i],
+        ['Apple', /iphone|ipad|ipod|apple/i],
+        ['Xiaomi', /xiaomi|redmi|poco|\bm\d{4}[a-z0-9]+/i],
+        ['OPPO', /oppo|\bcph\d+/i],
+        ['vivo', /vivo|\bv\d{4}[a-z0-9]*/i],
+        ['realme', /realme|\brmx\d+/i],
+        ['Huawei', /huawei/i],
+        ['HONOR', /honor/i],
+        ['Google', /pixel/i],
+        ['Motorola', /motorola|\bmoto\b/i],
+        ['OnePlus', /oneplus/i],
+        ['Infinix', /infinix|\bx\d{3,4}[a-z0-9]*/i],
+        ['TECNO', /tecno/i],
+        ['ASUS', /asus|zenfone/i]
+    ];
+    const brand = brandRules.find(([, pattern]) => pattern.test(`${model} ${ua}`))?.[0]
+        || (/iPhone|iPad/i.test(ua) ? 'Apple' : (hints.mobile || /Android|Mobile/i.test(ua) ? 'Android' : 'Komputer'));
+    const os = String(hints.platform || (/Android/i.test(ua) ? 'Android' : /iPhone|iPad|iPod/i.test(ua) ? 'iOS' : /Windows/i.test(ua) ? 'Windows' : /Mac OS/i.test(ua) ? 'macOS' : /Linux/i.test(ua) ? 'Linux' : 'Tidak terdeteksi')).slice(0, 80);
+    const browser = /Edg\//i.test(ua) ? 'Microsoft Edge' : /OPR\//i.test(ua) ? 'Opera' : /Firefox\//i.test(ua) ? 'Firefox' : /Chrome\//i.test(ua) ? 'Google Chrome' : /Safari\//i.test(ua) ? 'Safari' : 'Browser tidak terdeteksi';
+    return {
+        brand: brand.slice(0, 60),
+        model: (model || (/iPhone/i.test(ua) ? 'iPhone (model tidak tersedia)' : /iPad/i.test(ua) ? 'iPad (model tidak tersedia)' : 'Model tidak tersedia dari browser')).slice(0, 100),
+        os,
+        browser: browser.slice(0, 80),
+        label: `${brand} · ${os}`.slice(0, 120)
+    };
+}
+
+async function submitSuggestion(event) {
+    event.preventDefault();
+    if (currentRole === 'admin') {
+        showToast('Admin hanya dapat menerima dan mengelola masukan.', 'error');
+        return;
+    }
+    const name = document.getElementById('suggestion-name')?.value.trim() || '';
+    const category = document.getElementById('suggestion-category')?.value || 'Saran';
+    const message = document.getElementById('suggestion-message')?.value.trim() || '';
+    const button = document.getElementById('suggestion-submit');
+    if (message.length < 5) {
+        showToast('Pesan masukan minimal 5 karakter.', 'error');
+        return;
+    }
+    if (!sbCredentials?.url || !sbCredentials?.key) {
+        showToast('Koneksi Cloud belum siap; masukan belum dapat dikirim.', 'error');
+        return;
+    }
+
+    if (button) {
+        button.disabled = true;
+        button.textContent = 'Mengirim…';
+    }
+    try {
+        const device = await getSuggestionDeviceInfo();
+        await supabaseRestFetch('rpc/submit_app_suggestion', {
+            method: 'POST',
+            headers: { Prefer: 'return=representation' },
+            body: { p_name: name, p_category: category, p_message: message, p_device: device }
+        });
+        await refreshSuggestionsFromCloud();
+        document.getElementById('suggestion-form')?.reset();
+        if (currentRole === 'admin') renderAdminSuggestionList();
+        showToast('Terima kasih, masukan Anda berhasil dikirim.', 'success');
+    } catch (error) {
+        const messageText = error?.message || 'Gagal mengirim masukan.';
+        if (/PGRST202|function .*submit_app_suggestion|schema cache/i.test(messageText)) {
+            showToast('Fitur kotak masukan belum aktif di Cloud. Jalankan supabase/realtime.sql, lalu muat ulang aplikasi.', 'error');
+        } else {
+            showToast(`Masukan gagal dikirim: ${messageText}`, 'error');
+        }
+    } finally {
+        if (button) {
+            button.disabled = false;
+            button.textContent = 'Kirim Masukan';
+        }
+    }
+}
+
+async function markSuggestionReviewed(suggestionId) {
+    if (currentRole !== 'admin') return;
+    const previous = suggestionItems;
+    suggestionItems = suggestionItems.map(item => item.id === suggestionId
+        ? { ...item, status: 'ditinjau', reviewedAt: new Date().toISOString() }
+        : item);
+    try {
+        await saveSharedAppStatePatch({ suggestions_data: suggestionItems });
+        saveLocalSuggestionItems();
+        renderAdminSuggestionList();
+    } catch (error) {
+        suggestionItems = previous;
+        showToast(`Status masukan gagal diperbarui: ${error.message}`, 'error');
+    }
 }
 
 function parseIndoNumber(val) {
@@ -492,6 +695,7 @@ function grantAccess(role, options = {}) {
     try { sessionStorage.setItem(APP_SESSION_ROLE_KEY, role); } catch (e) {}
     document.getElementById('access-gate').classList.add('hidden');
     document.getElementById('main-app').classList.remove('hidden');
+    window.setTimeout(showSuggestionsHintOnce, 250);
 
     const isAdmin = role === 'admin';
     document.getElementById('role-badge').textContent = isAdmin ? 'Admin' : 'Publik';
@@ -1702,15 +1906,16 @@ function backupDatabaseToLocalDrive(format = 'json') {
             `-- ==============================================================`,
             ``,
             `-- 1. Pengaturan Lembaga`,
-            `INSERT INTO public.infaq_settings (id, org_name, org_handle, org_bio, visitor_pin, admin_pin, login_layout)`,
-            `VALUES (1, ${escapeSql(appSettings.orgName)}, ${escapeSql(appSettings.orgHandle)}, ${escapeSql(appSettings.orgBio)}, ${escapeSql(appSettings.viewerPin)}, ${escapeSql(appSettings.adminPin)}, ${escapeSql(appSettings.loginLayout || 'classic')})`,
+            `INSERT INTO public.infaq_settings (id, org_name, org_handle, org_bio, visitor_pin, admin_pin, login_layout, suggestions_data)`,
+            `VALUES (1, ${escapeSql(appSettings.orgName)}, ${escapeSql(appSettings.orgHandle)}, ${escapeSql(appSettings.orgBio)}, ${escapeSql(appSettings.viewerPin)}, ${escapeSql(appSettings.adminPin)}, ${escapeSql(appSettings.loginLayout || 'classic')}, ${escapeSql(JSON.stringify(suggestionItems))}::jsonb)`,
             `ON CONFLICT (id) DO UPDATE SET`,
             `    org_name = EXCLUDED.org_name,`,
             `    org_handle = EXCLUDED.org_handle,`,
             `    org_bio = EXCLUDED.org_bio,`,
             `    visitor_pin = EXCLUDED.visitor_pin,`,
             `    admin_pin = EXCLUDED.admin_pin,`,
-            `    login_layout = EXCLUDED.login_layout;`,
+            `    login_layout = EXCLUDED.login_layout,`,
+            `    suggestions_data = EXCLUDED.suggestions_data;`,
             ``,
             `-- 2. Transaksi Kas & Berita Kegiatan (${transactions.length} baris)`
         ];
@@ -1775,7 +1980,8 @@ function backupDatabaseToLocalDrive(format = 'json') {
             waReportsStore: waReportsStore,
             takziah: takziahData,
             jurnalKas: jurnalKasData,
-            jurnalKasCategories: typeof jurnalKasCategories !== 'undefined' ? getJurnalUniqueCategories() : []
+            jurnalKasCategories: typeof jurnalKasCategories !== 'undefined' ? getJurnalUniqueCategories() : [],
+            suggestions: suggestionItems
         }
     };
 
@@ -1821,7 +2027,7 @@ async function replaceSupabaseDataFromBackup(backupData, settings) {
 
     // Pastikan migrasi kolom modul sudah diterapkan sebelum menyentuh data transaksi.
     await supabaseRestFetch(
-        'infaq_settings?select=id,show_feed_for_viewer,login_layout,wa_reports_data,takziah_data,jurnal_kas_data,jurnal_kas_categories&limit=0',
+        'infaq_settings?select=id,show_feed_for_viewer,login_layout,suggestions_data,wa_reports_data,takziah_data,jurnal_kas_data,jurnal_kas_categories&limit=0',
         { timeout: 10000 },
         0
     );
@@ -1845,6 +2051,7 @@ async function replaceSupabaseDataFromBackup(backupData, settings) {
         admin_pin: settings.adminPin,
         show_feed_for_viewer: settings.showFeedForViewer === true,
         login_layout: settings.loginLayout === 'beyond' ? 'beyond' : 'classic',
+        suggestions_data: Array.isArray(backupData.suggestions) ? backupData.suggestions : [],
         wa_reports_data: backupData.waReportsStore,
         takziah_data: backupData.takziah,
         jurnal_kas_data: backupData.jurnalKas,
@@ -1959,6 +2166,7 @@ async function handleRestoreBackupFile(event) {
         if (!Array.isArray(data.jurnalKasCategories)) {
             data.jurnalKasCategories = [...new Set(data.jurnalKas.map(item => item.category).filter(Boolean))];
         }
+        if (!Array.isArray(data.suggestions)) data.suggestions = [];
 
         const confirm = await showInAppDialog({
             title: 'Pulihkan Database?',
@@ -1991,6 +2199,8 @@ async function handleRestoreBackupFile(event) {
         takziahState = data.takziah;
         jurnalKasState = data.jurnalKas;
         jurnalKasCategories = data.jurnalKasCategories;
+        suggestionItems = data.suggestions;
+        saveLocalSuggestionItems();
         saveLocalCache();
         saveTakziahState(true);
         saveJurnalKasState(true);

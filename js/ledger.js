@@ -294,6 +294,14 @@ async function syncInitialData(showNotification = false) {
                 const logsModal = document.getElementById('activity-logs-modal');
                 if (logsModal && !logsModal.classList.contains('hidden')) renderActivityLogsList();
             }
+            if (Array.isArray(s.suggestions_data)) {
+                suggestionItems = s.suggestions_data;
+                if (typeof saveLocalSuggestionItems === 'function') saveLocalSuggestionItems();
+                const suggestionsModal = document.getElementById('suggestions-modal');
+                if (suggestionsModal && !suggestionsModal.classList.contains('hidden') && currentRole === 'admin') {
+                    renderAdminSuggestionList();
+                }
+            }
             if (s.wa_reports_data && typeof s.wa_reports_data === 'object') {
                 waReportsStore = { ...getDefaultWaReports(), ...s.wa_reports_data };
             }
