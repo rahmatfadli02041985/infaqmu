@@ -2845,7 +2845,7 @@ function renderJurnalView() {
             jurnalFilter.year = latestIsoDate.slice(0, 4);
             jurnalFilter.month = latestIsoDate.slice(5, 7);
         }
-        jurnalFilter.sort = 'desc';
+        jurnalFilter.sort = 'asc';
     }
 
     // 1. Dapatkan semua data dengan saldo kumulatif berjalan

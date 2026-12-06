@@ -910,7 +910,9 @@ function switchMainView(view) {
     }
 
     if (view === 'jurnal') {
-        isJurnalFilterCollapsed = false;
+        isJurnalFilterCollapsed = true;
+        lastJurnalScrollY = window.scrollY || document.documentElement.scrollTop || 0;
+        jurnalScrollDownStartY = null;
         if (typeof setupStickyJurnalHeader === 'function') {
             setTimeout(setupStickyJurnalHeader, 50);
         }
