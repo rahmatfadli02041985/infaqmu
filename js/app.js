@@ -825,13 +825,8 @@ function grantAccess(role, options = {}) {
     }
     switchMainView(targetView);
 
-    if (!options.restoreSession) {
-        showToast(
-            isAdmin
-                ? `Selamat datang, Admin! Menampilkan sistem InfaqMu.`
-                : `Selamat datang! Menampilkan Pratinjau Laporan InfaqMu.`,
-            'success'
-        );
+    if (!options.restoreSession && isAdmin) {
+        showToast('Selamat datang, Admin! Menampilkan sistem InfaqMu.', 'success');
     }
 }
 

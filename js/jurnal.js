@@ -2319,6 +2319,7 @@ function getJurnalDefaultFilter() {
 }
 
 let jurnalFilter = getJurnalDefaultFilter();
+let jurnalFilterWasChanged = false;
 let jurnalExportCategory = 'all';
 
 function getTakziahJournalDescription(member, eventIds = []) {
@@ -2792,15 +2793,17 @@ function getJurnalUniqueYears() {
 
 function setJurnalFilter(key, value) {
     jurnalFilter[key] = value;
+    jurnalFilterWasChanged = true;
     renderJurnalView();
 }
 
 function resetJurnalFilters() {
     jurnalFilter = getJurnalDefaultFilter();
+    jurnalFilterWasChanged = false;
     renderJurnalView();
 }
 
-let isJurnalFilterCollapsed = false;
+let isJurnalFilterCollapsed = true;
 let lastJurnalScrollY = 0;
 let jurnalScrollDownStartY = null;
 let isJurnalHeaderCompact = false;
@@ -2831,6 +2834,19 @@ function renderJurnalView() {
     loadJurnalKasState();
     renumberJurnalTransactionsByDate();
     const isAdmin = currentRole === 'admin';
+
+    if (!jurnalFilterWasChanged) {
+        const availableDates = jurnalKasState
+            .map(item => getJurnalTransactionIsoDate(item))
+            .filter(Boolean)
+            .sort();
+        const latestIsoDate = availableDates[availableDates.length - 1];
+        if (latestIsoDate) {
+            jurnalFilter.year = latestIsoDate.slice(0, 4);
+            jurnalFilter.month = latestIsoDate.slice(5, 7);
+        }
+        jurnalFilter.sort = 'desc';
+    }
 
     // 1. Dapatkan semua data dengan saldo kumulatif berjalan
     const allChronological = getJurnalWithCumulativeBalance();
@@ -2913,7 +2929,6 @@ function renderJurnalView() {
                 <div class="font-display font-extrabold text-[10px] sm:text-lg text-emerald-900 mt-0.5 sm:mt-1 whitespace-nowrap">
                     Rp${formatIndoDots(grandTotalIn)}
                 </div>
-                <div class="hidden sm:block text-[10px] text-emerald-700 mt-0.5">Penerimaan & Iuran</div>
             </div>
 
             <div class="min-w-0 p-1.5 sm:p-2.5 rounded-xl sm:rounded-2xl bg-rose-50/90 border border-rose-200 shadow-2xs">
@@ -2921,7 +2936,6 @@ function renderJurnalView() {
                 <div class="font-display font-extrabold text-[10px] sm:text-lg text-rose-900 mt-0.5 sm:mt-1 whitespace-nowrap">
                     Rp${formatIndoDots(grandTotalOut)}
                 </div>
-                <div class="hidden sm:block text-[10px] text-rose-700 mt-0.5">Pengeluaran & Santunan</div>
             </div>
 
             <div class="min-w-0 p-1.5 sm:p-2.5 rounded-xl sm:rounded-2xl bg-gradient-to-br from-teal-50 to-emerald-100/70 border border-teal-300 shadow-2xs">
@@ -2932,7 +2946,6 @@ function renderJurnalView() {
                 <div class="font-display font-extrabold text-[10px] sm:text-lg text-teal-950 mt-0.5 sm:mt-1 whitespace-nowrap">
                     Rp${formatIndoDots(grandTotalBalance)}
                 </div>
-                <div class="hidden sm:block text-[10px] text-teal-800 mt-0.5">Saldo Bersih Tersedia</div>
             </div>
         </div>
         </div>
