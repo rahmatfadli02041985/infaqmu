@@ -30,7 +30,7 @@ declare
     v_headers jsonb := coalesce(nullif(current_setting('request.headers', true), '')::jsonb, '{}'::jsonb);
     v_message text := btrim(coalesce(p_message, ''));
     v_category text := btrim(coalesce(p_category, ''));
-    v_ip text := nullif(btrim(split_part(coalesce(v_headers->>'x-forwarded-for', v_headers->>'cf-connecting-ip', ''), ',')), '');
+    v_ip text := nullif(btrim(split_part(coalesce(v_headers->>'x-forwarded-for', v_headers->>'cf-connecting-ip', ''), ',', 1)), '');
     v_device jsonb := case when jsonb_typeof(p_device) = 'object' then p_device else '{}'::jsonb end;
 begin
     if char_length(v_message) < 5 or char_length(v_message) > 1500 then
