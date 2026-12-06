@@ -2908,7 +2908,7 @@ function renderJurnalView() {
                             Buku Kas Umum
                         </span>
                         <h2 id="jurnal-header-title" class="font-display font-extrabold text-base sm:text-lg mt-0.5 text-white">
-                            Jurnal Kas Ranting Masuk & Keluar
+                            Jurnal Kas Ranting Muhammadiyah Bandar Malela (Kas Masuk &amp; Kas Keluar)
                         </h2>
                     </div>
                     <div class="text-right shrink-0">
@@ -2916,9 +2916,6 @@ function renderJurnalView() {
                         <span class="text-[10px] text-slate-300">2023 - 2026</span>
                     </div>
                 </div>
-                <p id="jurnal-header-description" class="text-xs text-slate-300 mt-1 leading-relaxed overflow-hidden transition-[max-height,opacity,margin] duration-300 ease-in-out">
-                    Laporan arus kas masuk (penerimaan), kas keluar (pengeluaran), serta saldo kas Muhammadiyah Ranting Bandar Malela.
-                </p>
             </div>
 
         <!-- 3 KPI RINGKASAN KAS -->
