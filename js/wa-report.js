@@ -358,13 +358,10 @@ function renderWaRecipientRows() {
             ...(!isInReference && currentName ? [`<option value="${escapeHtml(currentName)}" selected>${escapeHtml(currentName)} (nama lama)</option>`] : [])
         ].join('');
         return `
-        <div class="${useColumns ? 'flex flex-col items-stretch gap-1' : 'flex items-center gap-2'} rounded-xl border border-sky-100 bg-white p-1">
-            <div class="${useColumns ? 'flex items-center justify-between' : 'contents'}">
-                <span class="${useColumns ? '' : 'w-6'} shrink-0 text-center text-[10px] font-bold text-sky-700">${index + 1}.</span>
-                ${useColumns && isWaFormEditable ? `<button type="button" onclick="removeWaRecipient(${index})" aria-label="Hapus penerima ${index + 1}" class="shrink-0 rounded-lg bg-rose-50 px-2 py-0.5 text-[10px] font-bold text-rose-700 hover:bg-rose-100">Hapus</button>` : ''}
-            </div>
-            <select ${disAttr} onchange="updateWaRecipient(${index}, this.value)" aria-label="Pilih nama penerima bantuan ${index + 1}" class="min-w-0 flex-1 px-2 py-1 rounded-lg border border-sky-100 bg-white text-xs font-semibold text-slate-800 outline-none focus:border-sky-500 disabled:bg-slate-50">${options}</select>
-            ${!useColumns && isWaFormEditable ? `<button type="button" onclick="removeWaRecipient(${index})" aria-label="Hapus penerima ${index + 1}" class="shrink-0 rounded-lg bg-rose-50 px-2.5 py-1.5 text-[10px] font-bold text-rose-700 hover:bg-rose-100">Hapus</button>` : ''}
+        <div class="flex items-center ${useColumns ? 'gap-1' : 'gap-2'} rounded-xl border border-sky-100 bg-white p-1">
+            <span class="${useColumns ? 'w-4 text-[9px]' : 'w-6 text-[10px]'} shrink-0 text-center font-bold text-sky-700">${index + 1}.</span>
+            <select ${disAttr} onchange="updateWaRecipient(${index}, this.value)" aria-label="Pilih nama penerima bantuan ${index + 1}" class="min-w-0 flex-1 px-2 py-1 rounded-lg border border-sky-100 bg-white ${useColumns ? 'text-[10px]' : 'text-xs'} font-semibold text-slate-800 outline-none focus:border-sky-500 disabled:bg-slate-50">${options}</select>
+            ${isWaFormEditable ? `<button type="button" onclick="removeWaRecipient(${index})" aria-label="Hapus penerima ${index + 1}" class="shrink-0 rounded-lg bg-rose-50 ${useColumns ? 'px-1.5 py-0.5 text-[9px]' : 'px-2.5 py-1.5 text-[10px]'} font-bold text-rose-700 hover:bg-rose-100">Hapus</button>` : ''}
         </div>
     `;
     }).join('');
@@ -637,7 +634,7 @@ function buildWaReportCalculationFromState(reportObj) {
     const endingBalance = totalIncomeAll - totalExpenseAll;
     const notesText = (reportObj.notes || '').trim();
     const recipientNames = cleanWaRecipientNames(reportObj.recipients);
-    const recipientLines = recipientNames.map(name => `- ${name}`);
+    const recipientLines = recipientNames.map((name, index) => `${index + 1}. ${name}`);
 
     const waText = [
         "Assalamu'alaikum warohmatullahi wabarokatuh",
