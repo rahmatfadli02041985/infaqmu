@@ -760,7 +760,7 @@ function updateWaLivePreview() {
     syncTopKpiCardsRealtime();
 }
 
-async function requestAdminPinToViewRecipients() {
+async function requestAuthorizedPinToViewRecipients() {
     const inputEl = document.getElementById('inapp-dialog-input');
     if (!inputEl) return false;
     const oldType = inputEl.type;
@@ -773,8 +773,8 @@ async function requestAdminPinToViewRecipients() {
     let enteredPin = null;
     try {
         enteredPin = await showInAppDialog({
-            title: 'Verifikasi PIN Admin',
-            message: 'Masukkan PIN Admin untuk melihat daftar penerima bantuan.',
+            title: 'Verifikasi PIN Akses',
+            message: 'Masukkan PIN Anggota atau Admin untuk melihat daftar penerima.',
             inputDefault: '',
             confirmText: 'Tampilkan',
             cancelText: 'Batal'
@@ -789,8 +789,10 @@ async function requestAdminPinToViewRecipients() {
     }
 
     if (enteredPin === null || enteredPin === false) return false;
-    if (String(enteredPin).trim() !== String(appSettings.adminPin)) {
-        showToast('PIN Admin salah. Daftar penerima tidak ditampilkan.', 'error');
+    const pin = String(enteredPin).trim();
+    const isAuthorized = pin === String(appSettings.adminPin) || pin === String(appSettings.memberPin);
+    if (!isAuthorized) {
+        showToast('PIN Anggota atau Admin salah. Daftar penerima tidak ditampilkan.', 'error');
         return false;
     }
     return true;
@@ -802,7 +804,7 @@ async function toggleWaPreviewRecipients(button) {
     const isCurrentlyHidden = recipientList.classList.contains('hidden');
     if (isCurrentlyHidden) {
         button.disabled = true;
-        const verified = await requestAdminPinToViewRecipients();
+        const verified = await requestAuthorizedPinToViewRecipients();
         button.disabled = false;
         if (!verified) return;
         recipientList.classList.remove('hidden');
