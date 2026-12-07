@@ -43,6 +43,7 @@ let waFormState = {
     prevAmount: 12500,
     expenseGroupTitle: 'Belanja sembako',
     isDisbursementCompleted: true,
+    recipients: [],
     expenses: [
         { name: 'Beras Horas', qty: 19, unit: 'sak', price: 74000 },
         { name: 'Minyakita', qty: 19, unit: 'bks', price: 16500 },
@@ -789,9 +790,16 @@ function grantAccess(role, options = {}) {
     const waAdminHeader = document.getElementById('wa-admin-header-card');
     const waViewerHeader = document.getElementById('wa-viewer-header-card');
     const waEditorBox = document.getElementById('wa-admin-editor-box');
+    const waPeriodAdminActions = document.getElementById('wa-period-admin-actions');
+    const waPeriodGrid = document.getElementById('wa-period-grid');
     if (waAdminHeader) waAdminHeader.classList.toggle('hidden', !isAdmin);
     if (waViewerHeader) waViewerHeader.classList.toggle('hidden', isAdmin);
     if (waEditorBox) waEditorBox.classList.toggle('hidden', !isAdmin);
+    if (waPeriodAdminActions) waPeriodAdminActions.classList.toggle('hidden', !isAdmin);
+    if (waPeriodGrid) {
+        waPeriodGrid.classList.toggle('grid-cols-2', !isAdmin);
+        waPeriodGrid.classList.toggle('grid-cols-[minmax(0,1fr)_minmax(72px,0.55fr)_minmax(96px,auto)]', isAdmin);
+    }
 
     const btnSecondary = document.getElementById('btn-profile-secondary');
     if (isAdmin) {
@@ -1036,9 +1044,16 @@ function refreshDashboard() {
         const waAdminHeader = document.getElementById('wa-admin-header-card');
         const waViewerHeader = document.getElementById('wa-viewer-header-card');
         const waEditorBox = document.getElementById('wa-admin-editor-box');
+        const waPeriodAdminActions = document.getElementById('wa-period-admin-actions');
+        const waPeriodGrid = document.getElementById('wa-period-grid');
         if (waAdminHeader) waAdminHeader.classList.toggle('hidden', !isAdmin);
         if (waViewerHeader) waViewerHeader.classList.toggle('hidden', isAdmin);
         if (waEditorBox) waEditorBox.classList.toggle('hidden', !isAdmin);
+        if (waPeriodAdminActions) waPeriodAdminActions.classList.toggle('hidden', !isAdmin);
+        if (waPeriodGrid) {
+            waPeriodGrid.classList.toggle('grid-cols-2', !isAdmin);
+            waPeriodGrid.classList.toggle('grid-cols-[minmax(0,1fr)_minmax(72px,0.55fr)_minmax(96px,auto)]', isAdmin);
+        }
 
         renderPublishedMonthsBar();
         updateWaLivePreview();
@@ -1983,7 +1998,7 @@ function backupDatabaseToLocalDrive(format = 'json') {
         exportedBy: currentRole || 'admin',
         summary: {
             totalTransactions: transactions.length,
-            totalWaReports: Object.keys(waReportsStore || {}).length,
+            totalWaReports: typeof getWaReportMonthKeys === 'function' ? getWaReportMonthKeys().length : Object.keys(waReportsStore || {}).length,
             totalTakziahMembers: takziahData?.members?.length || 0,
             totalJurnalKasRows: jurnalKasData?.length || 0
         },

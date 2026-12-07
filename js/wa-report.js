@@ -6,21 +6,21 @@ function setupStickyWaPeriodHeader() {
     const cardEl = document.getElementById('wa-period-selector-card');
     const monthEl = document.getElementById('wa-input-month');
     const targetEl = cardEl || monthEl?.closest('.grid');
-    if (!targetEl || targetEl.dataset.stickyApplied === 'true') return;
-    targetEl.dataset.stickyApplied = 'true';
-
+    if (!targetEl) return;
     const mainHeader = document.querySelector('#main-app header');
-    const headerHeight = mainHeader ? mainHeader.offsetHeight : 56;
+    const updateStickyOffset = () => {
+        const headerHeight = mainHeader ? mainHeader.getBoundingClientRect().height : 56;
+        targetEl.style.top = `${Math.ceil(headerHeight + 12)}px`;
+    };
 
     targetEl.classList.add(
         'sticky',
         'z-20',
         'bg-white/95',
         'backdrop-blur-md',
-        'shadow-xs',
-        'transition-all'
+        'shadow-xs'
     );
-    targetEl.style.top = `${headerHeight + 6}px`;
+    updateStickyOffset();
 
     const waView = document.getElementById('wa-view');
     if (waView) {
@@ -33,10 +33,13 @@ function setupStickyWaPeriodHeader() {
         }
     }
 
-    window.addEventListener('resize', () => {
-        const h = mainHeader ? mainHeader.offsetHeight : 56;
-        targetEl.style.top = `${h + 6}px`;
-    });
+    if (targetEl.dataset.stickyApplied === 'true') return;
+    targetEl.dataset.stickyApplied = 'true';
+    window.addEventListener('resize', updateStickyOffset, { passive: true });
+    if (mainHeader && 'ResizeObserver' in window) {
+        const headerObserver = new ResizeObserver(updateStickyOffset);
+        headerObserver.observe(mainHeader);
+    }
 }
 
 function toggleWaFormEditMode(enableEdit) {
@@ -66,14 +69,25 @@ function toggleWaFormEditMode(enableEdit) {
 
     document.getElementById('btn-add-wa-income').disabled = !enableEdit;
     document.getElementById('btn-add-wa-expense').disabled = !enableEdit;
+    const addRecipientButton = document.getElementById('btn-add-wa-recipient');
+    if (addRecipientButton) addRecipientButton.disabled = !enableEdit;
+    const openReferenceButton = document.getElementById('btn-open-wa-recipient-reference');
+    if (openReferenceButton) openReferenceButton.disabled = !enableEdit;
+    const referenceInput = document.getElementById('wa-recipient-reference-input');
+    if (referenceInput) referenceInput.disabled = !enableEdit;
+    const addReferenceButton = document.getElementById('btn-add-wa-recipient-reference');
+    if (addReferenceButton) addReferenceButton.disabled = !enableEdit;
     document.getElementById('wa-prev-label').disabled = !enableEdit;
     document.getElementById('wa-prev-amount').disabled = !enableEdit;
     document.getElementById('wa-expense-group-title').disabled = !enableEdit;
     const notesEl = document.getElementById('wa-notes');
     if (notesEl) notesEl.disabled = !enableEdit;
+    if (!enableEdit) closeWaRecipientReferenceForm();
 
     renderWaIncomeRows();
     renderWaExpenseRows();
+    renderWaRecipientRows();
+    renderWaRecipientReferenceRows();
     updateWaLivePreview();
     syncTopKpiCardsRealtime();
 }
@@ -88,7 +102,7 @@ function cancelWaFormEdit() {
 
 function renderPublishedMonthsBar() {
     const bar = document.getElementById('wa-published-months-bar');
-    const keys = Object.keys(waReportsStore).sort().reverse();
+    const keys = getWaReportMonthKeys().sort().reverse();
     if (keys.length === 0) {
         bar.innerHTML = '';
         return;
@@ -125,6 +139,7 @@ function loadWaReportForPeriod(year, month, syncTopFilter = false) {
 
     if (waReportsStore[key]) {
         waFormState = JSON.parse(JSON.stringify(waReportsStore[key]));
+        waFormState.recipients = uniqueWaRecipientNames(waFormState.recipients);
         if (typeof waFormState.isDisbursementCompleted !== 'boolean') {
             const existingExp = (waFormState.expenses || []).reduce(
                 (sum, item) => sum + Math.round((Number(item.qty) || 0) * parseIndoNumber(item.price)),
@@ -146,6 +161,7 @@ function loadWaReportForPeriod(year, month, syncTopFilter = false) {
             expenseGroupTitle: 'Belanja sembako',
             isDisbursementCompleted: false,
             notes: '',
+            recipients: [],
             expenses: [{ name: 'Beras', qty: 1, unit: 'sak', price: 0 }]
         };
     }
@@ -193,6 +209,10 @@ function loadOctoberSampleTemplate() {
 }
 
 function initWaEditorFromState() {
+    waFormState.recipients = uniqueWaRecipientNames(waFormState.recipients)
+        .map((name, originalIndex) => ({ name, originalIndex, priority: Boolean(name) && isWaRecipientPrioritized(name) }))
+        .sort((a, b) => Number(b.priority) - Number(a.priority) || a.originalIndex - b.originalIndex)
+        .map(item => item.name);
     document.getElementById('wa-input-month').value = waFormState.month;
     document.getElementById('wa-input-year').value = waFormState.year;
     document.getElementById('wa-prev-label').value = waFormState.prevLabel;
@@ -203,6 +223,8 @@ function initWaEditorFromState() {
 
     renderWaIncomeRows();
     renderWaExpenseRows();
+    renderWaRecipientRows();
+    renderWaRecipientReferenceRows();
     updateWaLivePreview();
 }
 
@@ -297,6 +319,237 @@ function renderWaExpenseRows() {
     `;
 }
 
+function renderWaRecipientRows() {
+    const container = document.getElementById('wa-recipient-rows-container');
+    if (!container) return;
+    waFormState.recipients = uniqueWaRecipientNames(waFormState.recipients);
+    const disAttr = isWaFormEditable ? '' : 'disabled';
+    const referenceNames = getWaRecipientReferenceNames();
+    if (waFormState.recipients.length === 0) {
+        container.innerHTML = '<p class="rounded-xl border border-dashed border-sky-200 bg-white/70 px-3 py-3 text-center text-[10px] text-sky-700">Belum ada nama penerima yang ditambahkan.</p>';
+        return;
+    }
+    const useColumns = waFormState.recipients.length >= 10;
+    const columnCount = Math.max(2, Math.ceil(waFormState.recipients.length / 10));
+    container.classList.toggle('grid', useColumns);
+    container.classList.toggle('grid-cols-2', useColumns);
+    container.classList.toggle('gap-1', useColumns);
+    container.classList.toggle('space-y-1', !useColumns);
+    if (useColumns) {
+        container.style.gridTemplateColumns = `repeat(${columnCount}, minmax(0, 1fr))`;
+        container.style.gridTemplateRows = 'repeat(10, minmax(0, auto))';
+        container.style.gridAutoFlow = 'column';
+    } else {
+        container.style.removeProperty('grid-template-columns');
+        container.style.removeProperty('grid-template-rows');
+        container.style.removeProperty('grid-auto-flow');
+    }
+    container.innerHTML = waFormState.recipients.map((name, index) => {
+        const currentName = String(name || '');
+        const normalizedCurrentName = normalizeWaRecipientName(currentName);
+        const isInReference = referenceNames.some(item => normalizeWaRecipientName(item) === normalizedCurrentName);
+        const options = [
+            '<option value="">Pilih nama penerima</option>',
+            ...referenceNames.map(item => {
+                const isCurrent = normalizeWaRecipientName(item) === normalizedCurrentName;
+                const alreadySelected = waFormState.recipients.some((selectedName, selectedIndex) => selectedIndex !== index && normalizeWaRecipientName(selectedName) === normalizeWaRecipientName(item));
+                return `<option value="${escapeHtml(item)}" ${isCurrent ? 'selected' : ''} ${alreadySelected && !isCurrent ? 'disabled' : ''}>${escapeHtml(item)}</option>`;
+            }),
+            ...(!isInReference && currentName ? [`<option value="${escapeHtml(currentName)}" selected>${escapeHtml(currentName)} (nama lama)</option>`] : [])
+        ].join('');
+        return `
+        <div class="${useColumns ? 'flex flex-col items-stretch gap-1' : 'flex items-center gap-2'} rounded-xl border border-sky-100 bg-white p-1">
+            <div class="${useColumns ? 'flex items-center justify-between' : 'contents'}">
+                <span class="${useColumns ? '' : 'w-6'} shrink-0 text-center text-[10px] font-bold text-sky-700">${index + 1}.</span>
+                ${useColumns && isWaFormEditable ? `<button type="button" onclick="removeWaRecipient(${index})" aria-label="Hapus penerima ${index + 1}" class="shrink-0 rounded-lg bg-rose-50 px-2 py-0.5 text-[10px] font-bold text-rose-700 hover:bg-rose-100">Hapus</button>` : ''}
+            </div>
+            <select ${disAttr} onchange="updateWaRecipient(${index}, this.value)" aria-label="Pilih nama penerima bantuan ${index + 1}" class="min-w-0 flex-1 px-2 py-1 rounded-lg border border-sky-100 bg-white text-xs font-semibold text-slate-800 outline-none focus:border-sky-500 disabled:bg-slate-50">${options}</select>
+            ${!useColumns && isWaFormEditable ? `<button type="button" onclick="removeWaRecipient(${index})" aria-label="Hapus penerima ${index + 1}" class="shrink-0 rounded-lg bg-rose-50 px-2.5 py-1.5 text-[10px] font-bold text-rose-700 hover:bg-rose-100">Hapus</button>` : ''}
+        </div>
+    `;
+    }).join('');
+}
+
+function addWaRecipient() {
+    if (!isWaFormEditable) return;
+    if (getWaRecipientReferenceNames().length === 0) {
+        showToast('Tambahkan nama ke Tabel Referensi Nama terlebih dahulu.', 'info');
+        return;
+    }
+    if (!Array.isArray(waFormState.recipients)) waFormState.recipients = [];
+    waFormState.recipients.push('');
+    renderWaRecipientRows();
+    updateWaLivePreview();
+    const selects = document.querySelectorAll('#wa-recipient-rows-container select');
+    selects[selects.length - 1]?.focus();
+}
+
+function removeWaRecipient(index) {
+    if (!isWaFormEditable || !Array.isArray(waFormState.recipients)) return;
+    waFormState.recipients.splice(index, 1);
+    renderWaRecipientRows();
+    updateWaLivePreview();
+}
+
+function updateWaRecipient(index, value) {
+    if (!isWaFormEditable || !Array.isArray(waFormState.recipients) || index < 0 || index >= waFormState.recipients.length) return;
+    const normalizedValue = normalizeWaRecipientName(value);
+    const duplicate = normalizedValue && waFormState.recipients.some((name, otherIndex) => otherIndex !== index && normalizeWaRecipientName(name) === normalizedValue);
+    if (duplicate) {
+        showToast('Nama penerima tersebut sudah dipilih.', 'info');
+        renderWaRecipientRows();
+        return;
+    }
+    waFormState.recipients[index] = value;
+    renderWaRecipientRows();
+    updateWaLivePreview();
+}
+
+function normalizeWaRecipientName(name) {
+    return String(name || '').trim().replace(/\s+/g, ' ').toLocaleLowerCase('id-ID');
+}
+
+function uniqueWaRecipientNames(recipients) {
+    const seen = new Set();
+    return (Array.isArray(recipients) ? recipients : []).map(name => String(name || '').trim()).filter(name => {
+        if (!name) return true;
+        const normalized = normalizeWaRecipientName(name);
+        if (seen.has(normalized)) return false;
+        seen.add(normalized);
+        return true;
+    });
+}
+
+function cleanWaRecipientNames(recipients) {
+    return uniqueWaRecipientNames(recipients).filter(Boolean);
+}
+
+const WA_RECIPIENT_REFERENCE_KEY = '__recipient_names__';
+const WA_RECIPIENT_PRIORITY_KEY = '__recipient_priority__';
+
+function getWaRecipientReferenceNames() {
+    const names = waReportsStore?.[WA_RECIPIENT_REFERENCE_KEY];
+    if (!Array.isArray(names)) return [];
+    const uniqueNames = new Map();
+    names.map(name => String(name || '').trim()).filter(Boolean).forEach(name => {
+        const normalized = normalizeWaRecipientName(name);
+        if (!uniqueNames.has(normalized)) uniqueNames.set(normalized, name);
+    });
+    const prioritized = new Set((Array.isArray(waReportsStore?.[WA_RECIPIENT_PRIORITY_KEY]) ? waReportsStore[WA_RECIPIENT_PRIORITY_KEY] : []).map(normalizeWaRecipientName));
+    return [...uniqueNames.values()].sort((a, b) => {
+        const aPriority = prioritized.has(normalizeWaRecipientName(a));
+        const bPriority = prioritized.has(normalizeWaRecipientName(b));
+        if (aPriority !== bPriority) return aPriority ? -1 : 1;
+        return a.localeCompare(b, 'id', { sensitivity: 'base' });
+    });
+}
+
+function isWaRecipientPrioritized(name) {
+    const priorities = waReportsStore?.[WA_RECIPIENT_PRIORITY_KEY];
+    return Array.isArray(priorities) && priorities.some(item => normalizeWaRecipientName(item) === normalizeWaRecipientName(name));
+}
+
+function getWaReportMonthKeys() {
+    return Object.keys(waReportsStore || {}).filter(key => /^\d{4}-(0[1-9]|1[0-2])$/.test(key));
+}
+
+function renderWaRecipientReferenceRows() {
+    const tbody = document.getElementById('wa-recipient-reference-rows');
+    if (!tbody) return;
+    const names = getWaRecipientReferenceNames();
+    if (!names.length) {
+        tbody.innerHTML = '<tr><td colspan="4" class="px-3 py-3 text-center text-slate-400">Belum ada nama referensi.</td></tr>';
+        return;
+    }
+    tbody.innerHTML = names.map((name, index) => `
+        <tr>
+            <td class="px-2.5 py-2 text-sky-800">${index + 1}</td>
+            <td class="px-2.5 py-2 font-semibold text-slate-700">${escapeHtml(name)}</td>
+            <td class="px-2.5 py-2 text-center"><input type="checkbox" aria-label="Prioritaskan ${escapeHtml(name)} di daftar penerima" onchange="toggleWaRecipientPriority(${index}, this.checked)" ${isWaRecipientPrioritized(name) ? 'checked' : ''} ${isWaFormEditable ? '' : 'disabled'} class="h-4 w-4 cursor-pointer accent-sky-700 disabled:cursor-not-allowed"></td>
+            <td class="px-2.5 py-2 text-right"><button type="button" onclick="removeWaRecipientReference(${index})" ${isWaFormEditable ? '' : 'disabled'} class="rounded-md bg-rose-50 px-2 py-1 text-[9px] font-bold text-rose-700 hover:bg-rose-100 disabled:opacity-40">Hapus</button></td>
+        </tr>
+    `).join('');
+}
+
+async function toggleWaRecipientPriority(index, isChecked) {
+    if (currentRole !== 'admin' || !isWaFormEditable) return;
+    const name = getWaRecipientReferenceNames()[index];
+    if (!name) return;
+    const priorities = Array.isArray(waReportsStore[WA_RECIPIENT_PRIORITY_KEY]) ? [...waReportsStore[WA_RECIPIENT_PRIORITY_KEY]] : [];
+    const normalizedName = normalizeWaRecipientName(name);
+    const filtered = priorities.filter(item => normalizeWaRecipientName(item) !== normalizedName);
+    if (isChecked) filtered.push(name);
+    waReportsStore[WA_RECIPIENT_PRIORITY_KEY] = filtered;
+    await persistWaRecipientReferenceNames();
+    updateWaLivePreview();
+}
+
+function openWaRecipientReferenceForm() {
+    if (currentRole !== 'admin' || !isWaFormEditable) return;
+    const modal = document.getElementById('wa-recipient-reference-modal');
+    if (!modal) return;
+    renderWaRecipientReferenceRows();
+    modal.classList.remove('hidden');
+    modal.classList.add('flex');
+    document.getElementById('wa-recipient-reference-input')?.focus();
+}
+
+function closeWaRecipientReferenceForm() {
+    const modal = document.getElementById('wa-recipient-reference-modal');
+    modal?.classList.add('hidden');
+    modal?.classList.remove('flex');
+}
+
+async function persistWaRecipientReferenceNames() {
+    const sortedNames = getWaRecipientReferenceNames();
+    waReportsStore[WA_RECIPIENT_REFERENCE_KEY] = sortedNames;
+    const validNames = new Set(sortedNames.map(normalizeWaRecipientName));
+    waReportsStore[WA_RECIPIENT_PRIORITY_KEY] = (Array.isArray(waReportsStore[WA_RECIPIENT_PRIORITY_KEY]) ? waReportsStore[WA_RECIPIENT_PRIORITY_KEY] : [])
+        .filter(name => validNames.has(normalizeWaRecipientName(name)));
+    saveLocalCache();
+    renderWaRecipientReferenceRows();
+    renderWaRecipientRows();
+    if (sbCredentials?.url && sbCredentials?.key) {
+        try {
+            await saveSharedAppState('wa_reports_data', waReportsStore);
+            showToast('Tabel referensi penerima berhasil disimpan ke Cloud.', 'success');
+        } catch (error) {
+            showToast(`Referensi tersimpan di perangkat ini, tetapi gagal disimpan ke Cloud: ${error.message}`, 'error');
+        }
+    } else {
+        showToast('Referensi tersimpan di perangkat ini. Cloud belum terhubung.', 'info');
+    }
+}
+
+async function addWaRecipientReference() {
+    if (currentRole !== 'admin' || !isWaFormEditable) return;
+    const input = document.getElementById('wa-recipient-reference-input');
+    const name = input?.value.trim() || '';
+    if (!name) {
+        showToast('Isi nama penerima terlebih dahulu.', 'info');
+        input?.focus();
+        return;
+    }
+    const names = getWaRecipientReferenceNames();
+    if (names.some(item => normalizeWaRecipientName(item) === normalizeWaRecipientName(name))) {
+        showToast('Nama tersebut sudah ada di tabel referensi.', 'info');
+        return;
+    }
+    names.push(name);
+    waReportsStore[WA_RECIPIENT_REFERENCE_KEY] = names;
+    if (input) input.value = '';
+    await persistWaRecipientReferenceNames();
+}
+
+async function removeWaRecipientReference(index) {
+    if (currentRole !== 'admin' || !isWaFormEditable) return;
+    const names = getWaRecipientReferenceNames();
+    if (!Number.isInteger(index) || index < 0 || index >= names.length) return;
+    names.splice(index, 1);
+    waReportsStore[WA_RECIPIENT_REFERENCE_KEY] = names;
+    await persistWaRecipientReferenceNames();
+}
+
 function handleWaExpensePriceInput(idx, inputEl) {
     if (!waFormState.expenses[idx]) return;
     const rawDigits = String(inputEl.value).replace(/\D/g, '');
@@ -383,6 +636,8 @@ function buildWaReportCalculationFromState(reportObj) {
 
     const endingBalance = totalIncomeAll - totalExpenseAll;
     const notesText = (reportObj.notes || '').trim();
+    const recipientNames = cleanWaRecipientNames(reportObj.recipients);
+    const recipientLines = recipientNames.map(name => `- ${name}`);
 
     const waText = [
         "Assalamu'alaikum warohmatullahi wabarokatuh",
@@ -398,6 +653,7 @@ function buildWaReportCalculationFromState(reportObj) {
         `- ${reportObj.expenseGroupTitle || 'Belanja sembako'} :`,
         ...expenseLines,
         `Total pengeluaran = Rp. ${formatIndoDots(totalExpenseAll)},-`,
+        ...(recipientNames.length ? ['', '#Penerima Bantuan / Dhuafa:', ...recipientLines] : []),
         "",
         `Saldo Infaqmu bulan ${monthName} = Rp. ${formatIndoDots(totalIncomeAll)} - Rp. ${formatIndoDots(totalExpenseAll)} = Rp. ${formatIndoDots(endingBalance)},-`,
         ...(notesText ? ["", "*Catatan / Keterangan:*", notesText] : []),
@@ -496,6 +752,7 @@ function updateWaLivePreview() {
 async function saveAndPublishWaReport() {
     if (currentRole !== 'admin') return;
     const calc = buildWaReportCalculationAndText();
+    waFormState.recipients = cleanWaRecipientNames(waFormState.recipients);
     const periodKey = `${waFormState.year}-${waFormState.month}`;
 
     const checkboxEl = document.getElementById('wa-disbursement-completed');
@@ -643,13 +900,14 @@ async function saveAllMonthsToDatabase() {
     // 1. Jika form sedang dalam mode edit, simpan perubahan bulan aktif terlebih dahulu
     if (isWaFormEditable) {
         buildWaReportCalculationAndText();
+        waFormState.recipients = cleanWaRecipientNames(waFormState.recipients);
         const curKey = `${waFormState.year}-${waFormState.month}`;
         waReportsStore[curKey] = JSON.parse(JSON.stringify(waFormState));
         toggleWaFormEditMode(false);
     }
 
     // 2. Harmonisasi seluruh transaksi dari semua bulan di waReportsStore
-    const allMonths = Object.keys(waReportsStore).sort();
+    const allMonths = getWaReportMonthKeys().sort();
     allMonths.forEach(ym => {
         const report = waReportsStore[ym];
         if (!report) return;
