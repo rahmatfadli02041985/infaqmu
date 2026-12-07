@@ -1,6 +1,7 @@
 -- Jalankan sekali di Supabase SQL Editor agar perubahan tabel aplikasi
 -- dan data modul lokal dapat disimpan bersama serta disiarkan ke browser.
 alter table public.infaq_settings
+    add column if not exists member_pin text,
     add column if not exists show_feed_for_viewer boolean,
     add column if not exists show_quick_login boolean,
     add column if not exists login_layout text,

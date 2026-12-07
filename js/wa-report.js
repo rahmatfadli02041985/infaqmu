@@ -650,7 +650,7 @@ function buildWaReportCalculationFromState(reportObj) {
         `- ${reportObj.expenseGroupTitle || 'Belanja sembako'} :`,
         ...expenseLines,
         `Total pengeluaran = Rp. ${formatIndoDots(totalExpenseAll)},-`,
-        ...(recipientNames.length ? ['', '#Penerima Bantuan / Dhuafa:', ...recipientLines] : []),
+        ...(recipientNames.length ? ['', 'Daftar Penerima:', ...recipientLines] : []),
         "",
         `Saldo Infaqmu bulan ${monthName} = Rp. ${formatIndoDots(totalIncomeAll)} - Rp. ${formatIndoDots(totalExpenseAll)} = Rp. ${formatIndoDots(endingBalance)},-`,
         ...(notesText ? ["", "*Catatan / Keterangan:*", notesText] : []),
@@ -742,8 +742,76 @@ function getWaPreviewTextForPost(tx) {
 function updateWaLivePreview() {
     const calc = buildWaReportCalculationAndText();
     document.getElementById('wa-preview-period-tag').textContent = `${calc.monthName} ${calc.yearStr}`;
-    document.getElementById('wa-generated-text').textContent = calc.waText;
+    const previewEl = document.getElementById('wa-generated-text');
+    previewEl.dataset.fullText = calc.waText;
+    const recipientHeading = 'Daftar Penerima:';
+    const recipientStart = calc.waText.indexOf(recipientHeading);
+    const recipientEnd = recipientStart >= 0 ? calc.waText.indexOf('\n\nSaldo Infaqmu bulan ', recipientStart) : -1;
+    if (currentRole !== 'admin' && recipientStart >= 0 && recipientEnd > recipientStart) {
+        const prefix = calc.waText.slice(0, recipientStart + recipientHeading.length);
+        const suffix = calc.waText.slice(recipientEnd);
+        const recipientLines = cleanWaRecipientNames(waFormState.recipients)
+            .map((name, index) => `${index + 1}. ${name}`)
+            .join('\n');
+        previewEl.innerHTML = `${escapeHtml(prefix)} <button type="button" onclick="toggleWaPreviewRecipients(this)" aria-expanded="false" aria-controls="wa-preview-recipient-list" class="cursor-pointer border-0 bg-transparent p-0 font-semibold text-sky-800 underline decoration-sky-500 underline-offset-2">Lihat</button><span id="wa-preview-recipient-list" class="hidden">\n${escapeHtml(recipientLines)}</span>${escapeHtml(suffix)}`;
+    } else {
+        previewEl.textContent = calc.waText;
+    }
     syncTopKpiCardsRealtime();
+}
+
+async function requestAdminPinToViewRecipients() {
+    const inputEl = document.getElementById('inapp-dialog-input');
+    if (!inputEl) return false;
+    const oldType = inputEl.type;
+    const oldInputMode = inputEl.getAttribute('inputmode');
+    const oldMaxLength = inputEl.getAttribute('maxlength');
+    inputEl.type = 'password';
+    inputEl.setAttribute('inputmode', 'numeric');
+    inputEl.setAttribute('maxlength', '6');
+
+    let enteredPin = null;
+    try {
+        enteredPin = await showInAppDialog({
+            title: 'Verifikasi PIN Admin',
+            message: 'Masukkan PIN Admin untuk melihat daftar penerima bantuan.',
+            inputDefault: '',
+            confirmText: 'Tampilkan',
+            cancelText: 'Batal'
+        });
+    } finally {
+        inputEl.value = '';
+        inputEl.type = oldType;
+        if (oldInputMode === null) inputEl.removeAttribute('inputmode');
+        else inputEl.setAttribute('inputmode', oldInputMode);
+        if (oldMaxLength === null) inputEl.removeAttribute('maxlength');
+        else inputEl.setAttribute('maxlength', oldMaxLength);
+    }
+
+    if (enteredPin === null || enteredPin === false) return false;
+    if (String(enteredPin).trim() !== String(appSettings.adminPin)) {
+        showToast('PIN Admin salah. Daftar penerima tidak ditampilkan.', 'error');
+        return false;
+    }
+    return true;
+}
+
+async function toggleWaPreviewRecipients(button) {
+    const recipientList = document.getElementById('wa-preview-recipient-list');
+    if (!button || !recipientList) return;
+    const isCurrentlyHidden = recipientList.classList.contains('hidden');
+    if (isCurrentlyHidden) {
+        button.disabled = true;
+        const verified = await requestAdminPinToViewRecipients();
+        button.disabled = false;
+        if (!verified) return;
+        recipientList.classList.remove('hidden');
+    } else {
+        recipientList.classList.add('hidden');
+    }
+    const isExpanded = !recipientList.classList.contains('hidden');
+    button.textContent = isExpanded ? 'Sembunyikan' : 'Lihat';
+    button.setAttribute('aria-expanded', String(isExpanded));
 }
 
 async function saveAndPublishWaReport() {
@@ -983,10 +1051,12 @@ async function saveAllMonthsToDatabase() {
 }
 
 function copyWaReportText() {
-    copyTextFallback(document.getElementById('wa-generated-text').textContent, 'Teks laporan berhasil disalin!');
+    const previewEl = document.getElementById('wa-generated-text');
+    copyTextFallback(previewEl.dataset.fullText || previewEl.textContent, 'Teks laporan berhasil disalin!');
 }
 
 function shareDirectToWhatsApp() {
-    const text = document.getElementById('wa-generated-text').textContent;
+    const previewEl = document.getElementById('wa-generated-text');
+    const text = previewEl.dataset.fullText || previewEl.textContent;
     window.open(`https://api.whatsapp.com/send?text=${encodeURIComponent(text)}`, '_blank');
 }

@@ -14,6 +14,7 @@ let appSettings = {
     orgHandle: 'prm.bandarmalela',
     orgBio: 'Laporan Transparansi Penerimaan & Penyaluran Infaq Sedekah • Terverifikasi Bendahara',
     viewerPin: '112233',
+    memberPin: '334455',
     adminPin: '999999',
     showFeedForViewer: false,
     loginLayout: 'classic'
@@ -159,7 +160,7 @@ document.addEventListener('DOMContentLoaded', () => {
         let restoredSession = false;
         try {
             const savedRole = sessionStorage.getItem(APP_SESSION_ROLE_KEY);
-            if (savedRole === 'admin' || savedRole === 'viewer') {
+            if (savedRole === 'admin' || savedRole === 'anggota' || savedRole === 'viewer') {
                 grantAccess(savedRole, { restoreSession: true });
                 restoredSession = true;
             }
@@ -697,9 +698,12 @@ function verifyAndUnlock(enteredPin) {
     if (enteredPin === appSettings.adminPin) {
         grantAccess('admin');
         logAdminActivity('Login Berhasil', 'Admin berhasil masuk ke sistem menggunakan PIN', 'success');
+    } else if (enteredPin === appSettings.memberPin) {
+        grantAccess('anggota');
+        logAdminActivity('Login Berhasil', 'Anggota berhasil masuk ke sistem menggunakan PIN', 'success');
     } else if (enteredPin === appSettings.viewerPin) {
         grantAccess('viewer');
-        logAdminActivity('Login Berhasil', 'Pengguna jamaah berhasil masuk ke sistem menggunakan PIN', 'success');
+        logAdminActivity('Login Berhasil', 'Pengguna berhasil masuk ke sistem menggunakan PIN', 'success');
     } else {
         clearPinInputs();
         errorEl.textContent = 'Kode PIN 6 digit salah. Silakan coba lagi.';
@@ -715,8 +719,9 @@ function grantAccess(role, options = {}) {
     window.setTimeout(showSuggestionsHintOnce, 250);
 
     const isAdmin = role === 'admin';
-    document.getElementById('role-badge').textContent = isAdmin ? 'Admin' : 'Publik';
-    document.getElementById('role-badge-mobile').textContent = isAdmin ? 'Admin' : 'Publik';
+    const roleLabel = isAdmin ? 'Admin' : role === 'anggota' ? 'Anggota' : 'User';
+    document.getElementById('role-badge').textContent = roleLabel;
+    document.getElementById('role-badge-mobile').textContent = roleLabel;
     document.getElementById('btn-open-security').classList.toggle('hidden', !isAdmin);
     document.getElementById('fab-create-post').classList.toggle('hidden', !isAdmin);
     document.getElementById('fab-create-post').classList.toggle('flex', isAdmin);
@@ -724,7 +729,7 @@ function grantAccess(role, options = {}) {
     // Sync Desktop Sidebar Nav & Role (ala TikTok)
     const sidebarRoleBadge = document.getElementById('sidebar-role-badge');
     if (sidebarRoleBadge) {
-        sidebarRoleBadge.textContent = isAdmin ? 'Admin' : 'Jamaah';
+        sidebarRoleBadge.textContent = roleLabel;
     }
     const canSeeFeed = isAdmin || appSettings.showFeedForViewer === true;
     const sidebarFeedBtn = document.getElementById('sidebar-nav-btn-feed');
@@ -800,6 +805,8 @@ function grantAccess(role, options = {}) {
         waPeriodGrid.classList.toggle('grid-cols-2', !isAdmin);
         waPeriodGrid.classList.toggle('grid-cols-[minmax(0,1fr)_minmax(72px,0.55fr)_minmax(96px,auto)]', isAdmin);
     }
+    const waPreviewActions = document.getElementById('wa-preview-actions');
+    if (waPreviewActions) waPreviewActions.classList.toggle('hidden', role === 'viewer');
 
     const btnSecondary = document.getElementById('btn-profile-secondary');
     if (isAdmin) {
@@ -1054,6 +1061,8 @@ function refreshDashboard() {
             waPeriodGrid.classList.toggle('grid-cols-2', !isAdmin);
             waPeriodGrid.classList.toggle('grid-cols-[minmax(0,1fr)_minmax(72px,0.55fr)_minmax(96px,auto)]', isAdmin);
         }
+        const waPreviewActions = document.getElementById('wa-preview-actions');
+        if (waPreviewActions) waPreviewActions.classList.toggle('hidden', currentRole === 'viewer');
 
         renderPublishedMonthsBar();
         updateWaLivePreview();
@@ -1821,6 +1830,7 @@ function openSecurityModal() {
     document.getElementById('set-org-handle').value = appSettings.orgHandle;
     document.getElementById('set-org-bio').value = appSettings.orgBio;
     document.getElementById('set-viewer-pin').value = appSettings.viewerPin;
+    document.getElementById('set-member-pin').value = appSettings.memberPin;
     document.getElementById('set-admin-pin').value = appSettings.adminPin;
     const loginLayoutSelect = document.getElementById('set-login-layout');
     if (loginLayoutSelect) loginLayoutSelect.value = appSettings.loginLayout || 'classic';
@@ -1839,10 +1849,15 @@ function closeSecurityModal() {
 async function handleSaveSecuritySettings(e) {
     e.preventDefault();
     const newViewerPin = document.getElementById('set-viewer-pin').value.trim();
+    const newMemberPin = document.getElementById('set-member-pin').value.trim();
     const newAdminPin = document.getElementById('set-admin-pin').value.trim();
 
-    if (!/^\d{6}$/.test(newViewerPin) || !/^\d{6}$/.test(newAdminPin)) {
-        showToast('PIN wajib 6 digit angka!', 'error');
+    if (![newViewerPin, newMemberPin, newAdminPin].every(pin => /^\d{6}$/.test(pin))) {
+        showToast('Semua PIN wajib terdiri dari 6 digit angka.', 'error');
+        return;
+    }
+    if (new Set([newViewerPin, newMemberPin, newAdminPin]).size !== 3) {
+        showToast('PIN Admin, Anggota, dan User harus berbeda.', 'error');
         return;
     }
 
@@ -1866,6 +1881,7 @@ async function handleSaveSecuritySettings(e) {
         orgHandle: document.getElementById('set-org-handle').value.trim().replace(/^@/, ''),
         orgBio: document.getElementById('set-org-bio').value.trim(),
         viewerPin: newViewerPin,
+        memberPin: newMemberPin,
         adminPin: newAdminPin,
         showFeedForViewer: document.getElementById('set-show-feed-viewer') ? document.getElementById('set-show-feed-viewer').checked : false,
         loginLayout: document.getElementById('set-login-layout')?.value === 'beyond' ? 'beyond' : 'classic'
@@ -1881,6 +1897,7 @@ async function handleSaveSecuritySettings(e) {
                 org_handle: newSettings.orgHandle,
                 org_bio: newSettings.orgBio,
                 visitor_pin: newSettings.viewerPin,
+                member_pin: newSettings.memberPin,
                 admin_pin: newSettings.adminPin,
                 show_feed_for_viewer: newSettings.showFeedForViewer,
                 login_layout: newSettings.loginLayout,
@@ -1900,7 +1917,9 @@ async function handleSaveSecuritySettings(e) {
         await syncInitialData(false);
         showToast('Pengaturan berhasil disimpan ke Supabase.', 'success');
     } catch (err) {
-        if (/PGRST204|schema cache|could not find the .*column/i.test(err?.message || '')) {
+        if (/member_pin/i.test(err?.message || '')) {
+            showToast('Kolom PIN Anggota belum tersedia di Supabase. Jalankan supabase/realtime.sql di Supabase SQL Editor, lalu simpan ulang.', 'error');
+        } else if (/PGRST204|schema cache|could not find the .*column/i.test(err?.message || '')) {
             showToast('Kolom tampilan login belum tersedia. Jalankan supabase/realtime.sql di Supabase SQL Editor, lalu simpan ulang.', 'error');
         } else {
             showToast(`Pengaturan gagal disimpan ke Supabase: ${err.message}`, 'error');
@@ -1934,13 +1953,14 @@ function backupDatabaseToLocalDrive(format = 'json') {
             `-- ==============================================================`,
             ``,
             `-- 1. Pengaturan Lembaga`,
-            `INSERT INTO public.infaq_settings (id, org_name, org_handle, org_bio, visitor_pin, admin_pin, login_layout, suggestions_data)`,
-            `VALUES (1, ${escapeSql(appSettings.orgName)}, ${escapeSql(appSettings.orgHandle)}, ${escapeSql(appSettings.orgBio)}, ${escapeSql(appSettings.viewerPin)}, ${escapeSql(appSettings.adminPin)}, ${escapeSql(appSettings.loginLayout || 'classic')}, ${escapeSql(JSON.stringify(suggestionItems))}::jsonb)`,
+            `INSERT INTO public.infaq_settings (id, org_name, org_handle, org_bio, visitor_pin, member_pin, admin_pin, login_layout, suggestions_data)`,
+            `VALUES (1, ${escapeSql(appSettings.orgName)}, ${escapeSql(appSettings.orgHandle)}, ${escapeSql(appSettings.orgBio)}, ${escapeSql(appSettings.viewerPin)}, ${escapeSql(appSettings.memberPin)}, ${escapeSql(appSettings.adminPin)}, ${escapeSql(appSettings.loginLayout || 'classic')}, ${escapeSql(JSON.stringify(suggestionItems))}::jsonb)`,
             `ON CONFLICT (id) DO UPDATE SET`,
             `    org_name = EXCLUDED.org_name,`,
             `    org_handle = EXCLUDED.org_handle,`,
             `    org_bio = EXCLUDED.org_bio,`,
             `    visitor_pin = EXCLUDED.visitor_pin,`,
+            `    member_pin = EXCLUDED.member_pin,`,
             `    admin_pin = EXCLUDED.admin_pin,`,
             `    login_layout = EXCLUDED.login_layout,`,
             `    suggestions_data = EXCLUDED.suggestions_data;`,
@@ -2055,7 +2075,7 @@ async function replaceSupabaseDataFromBackup(backupData, settings) {
 
     // Pastikan migrasi kolom modul sudah diterapkan sebelum menyentuh data transaksi.
     await supabaseRestFetch(
-        'infaq_settings?select=id,show_feed_for_viewer,login_layout,suggestions_data,wa_reports_data,takziah_data,jurnal_kas_data,jurnal_kas_categories&limit=0',
+        'infaq_settings?select=id,member_pin,show_feed_for_viewer,login_layout,suggestions_data,wa_reports_data,takziah_data,jurnal_kas_data,jurnal_kas_categories&limit=0',
         { timeout: 10000 },
         0
     );
@@ -2076,6 +2096,7 @@ async function replaceSupabaseDataFromBackup(backupData, settings) {
         org_handle: settings.orgHandle,
         org_bio: settings.orgBio,
         visitor_pin: settings.viewerPin,
+        member_pin: settings.memberPin,
         admin_pin: settings.adminPin,
         show_feed_for_viewer: settings.showFeedForViewer === true,
         login_layout: settings.loginLayout === 'beyond' ? 'beyond' : 'classic',
@@ -2211,11 +2232,13 @@ async function handleRestoreBackupFile(event) {
             orgHandle: String(data.settings.orgHandle || appSettings.orgHandle).replace(/^@/, ''),
             orgBio: String(data.settings.orgBio || appSettings.orgBio),
             viewerPin: String(data.settings.viewerPin || appSettings.viewerPin),
+            memberPin: String(data.settings.memberPin || appSettings.memberPin),
             adminPin: String(data.settings.adminPin || appSettings.adminPin),
             loginLayout: data.settings.loginLayout === 'beyond' ? 'beyond' : 'classic'
         };
-        if (!/^\d{6}$/.test(restoredSettings.viewerPin) || !/^\d{6}$/.test(restoredSettings.adminPin)) {
-            throw new Error('PIN pada file backup tidak valid; harus terdiri dari 6 angka.');
+        const restoredPins = [restoredSettings.viewerPin, restoredSettings.memberPin, restoredSettings.adminPin];
+        if (!restoredPins.every(pin => /^\d{6}$/.test(pin)) || new Set(restoredPins).size !== 3) {
+            throw new Error('PIN pada file backup tidak valid; ketiga PIN harus terdiri dari 6 angka yang berbeda.');
         }
 
         showToast('Memulihkan data ke Supabase. Mohon tunggu…', 'info');
@@ -2406,7 +2429,7 @@ function logAdminActivity(action, details = '', type = 'info') {
             action: action || 'Aktivitas Admin',
             details: details || '',
             type: type || 'info', // 'info' | 'success' | 'warning' | 'danger'
-            actor: currentRole === 'admin' ? 'Admin' : currentRole === 'viewer' ? 'Jamaah' : 'Pengguna',
+            actor: currentRole === 'admin' ? 'Admin' : currentRole === 'anggota' ? 'Anggota' : currentRole === 'viewer' ? 'User' : 'Pengguna',
             ipAddress: 'Mendeteksi...',
             device: 'Mendeteksi...',
             timestamp: now.toISOString(),

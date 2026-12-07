@@ -281,6 +281,7 @@ async function syncInitialData(showNotification = false) {
                 orgHandle: (s.org_handle || appSettings.orgHandle).replace(/^@/, ''),
                 orgBio: s.org_bio || appSettings.orgBio,
                 viewerPin: String(s.visitor_pin || appSettings.viewerPin),
+                memberPin: String(s.member_pin || appSettings.memberPin),
                 adminPin: String(s.admin_pin || appSettings.adminPin),
                 loginLayout: s.login_layout === 'beyond' ? 'beyond' : (s.login_layout === 'classic' ? 'classic' : appSettings.loginLayout)
             };
