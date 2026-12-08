@@ -1833,8 +1833,13 @@ function promptDeleteTransaction(id) {
                     method: 'DELETE',
                     headers: { Prefer: 'return=representation' }
                 });
+                // Beberapa respons PostgREST yang sukses tidak mengembalikan body.
+                // Pastikan dengan membaca ulang ID sebelum menganggap penghapusan gagal.
                 if (!Array.isArray(deleted) || deleted.length === 0) {
-                    throw new Error('Data tidak ditemukan di Cloud atau akses hapus ditolak.');
+                    const remaining = await supabaseRestFetch(`infaq_transactions?select=id&id=eq.${encodeURIComponent(target)}`);
+                    if (!Array.isArray(remaining) || remaining.length > 0) {
+                        throw new Error('Berita masih ada di Cloud. Periksa izin DELETE Supabase untuk tabel infaq_transactions.');
+                    }
                 }
             } catch (err) {
                 showToast(`Gagal menghapus data di Supabase: ${err.message}`, 'error');
