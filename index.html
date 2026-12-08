@@ -547,11 +547,11 @@
             <div id="wa-published-months-bar" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-1"></div>
 
             <!-- KARTU PILIHAN BULAN & TAHUN LAPORAN (UNTUK JAMAAH & ADMIN) -->
-            <div id="wa-period-selector-card" class="bg-white rounded-2xl border border-slate-200 p-3.5 shadow-xs">
+            <div id="wa-period-selector-card" class="-mt-2 rounded-2xl border border-orange-300 bg-gradient-to-r from-orange-50 via-amber-50 to-orange-100 p-3.5 shadow-md shadow-orange-100/80">
                 <div id="wa-period-grid" class="grid grid-cols-2 items-end gap-2.5">
                     <div>
-                        <label class="block text-[11px] font-bold text-slate-600 mb-1">Bulan Laporan</label>
-                        <select id="wa-input-month" onchange="onWaPeriodSelectChange()" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold bg-white outline-none focus:border-emerald-500">
+                        <label class="block text-[11px] font-extrabold text-orange-900 mb-1">Bulan Laporan</label>
+                        <select id="wa-input-month" onchange="onWaPeriodSelectChange()" class="w-full px-3 py-2 rounded-xl border border-orange-300 text-xs font-bold bg-white outline-none focus:border-orange-500 focus:ring-2 focus:ring-orange-200">
                             <option value="01">Januari</option>
                             <option value="02">Februari</option>
                             <option value="03">Maret</option>
@@ -567,11 +567,11 @@
                         </select>
                     </div>
                     <div>
-                        <label class="block text-[11px] font-bold text-slate-600 mb-1">Tahun</label>
-                        <input type="number" id="wa-input-year" value="2026" onchange="onWaPeriodSelectChange()" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold bg-white outline-none focus:border-emerald-500">
+                        <label class="block text-[11px] font-extrabold text-orange-900 mb-1">Tahun</label>
+                        <input type="number" id="wa-input-year" value="2026" onchange="onWaPeriodSelectChange()" class="w-full px-3 py-2 rounded-xl border border-orange-300 text-xs font-bold bg-white outline-none focus:border-orange-500 focus:ring-2 focus:ring-orange-200">
                     </div>
                     <div id="wa-period-admin-actions" class="hidden min-w-0">
-                        <span id="wa-lock-status-badge" class="mb-1 block truncate text-[10px] font-bold text-slate-500">Terkunci (Mode Baca)</span>
+                        <span id="wa-lock-status-badge" class="mb-1 block truncate text-[10px] font-bold text-orange-800">Terkunci (Mode Baca)</span>
                         <div class="flex items-center gap-1">
                             <button type="button" id="btn-toggle-wa-edit" onclick="toggleWaFormEditMode(true)" class="whitespace-nowrap rounded-xl bg-amber-500 px-2.5 py-2 text-[11px] font-bold text-slate-950 hover:bg-amber-600">Edit Rincian</button>
                             <button type="button" id="btn-cancel-wa-edit" onclick="cancelWaFormEdit()" class="hidden whitespace-nowrap rounded-xl bg-slate-100 px-2.5 py-2 text-[11px] font-bold text-slate-700 hover:bg-slate-200">Batal</button>
@@ -1065,14 +1065,9 @@
                 <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
                     <div class="text-xs font-bold text-slate-900">Hak Akses & Tampilan Pengguna</div>
 
-                    <!-- 1. Tampilkan Menu Beranda untuk Jamaah -->
-                    <label class="flex items-start gap-2.5 cursor-pointer select-none">
-                        <input type="checkbox" id="set-show-feed-viewer" class="mt-0.5 w-4 h-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500">
-                        <div>
-                            <div class="text-xs font-bold text-slate-800">Tampilkan Menu Beranda untuk Jamaah / Viewer</div>
-                            <div class="text-[11px] text-slate-500 leading-tight">Jika diaktifkan, pengguna Jamaah dapat melihat menu Beranda (feed postingan kegiatan). Jika dinonaktifkan, Beranda disembunyikan untuk Jamaah.</div>
-                        </div>
-                    </label>
+                    <div class="rounded-xl border border-emerald-100 bg-emerald-50 px-3 py-2 text-[11px] leading-relaxed text-emerald-800">
+                        Menu Beranda selalu tersedia untuk level Anggota dan User.
+                    </div>
 
                 </div>
 
@@ -1193,9 +1188,9 @@
     <!-- SKRIP APLIKASI TERMODULARISASI -->
     <script src="js/config.js?v=20261127d"></script>
     <script src="js/ledger.js?v=20261207a"></script>
-    <script src="js/wa-report.js?v=20261207m"></script>
+    <script src="js/wa-report.js?v=20261207n"></script>
     <script src="js/takziah.js?v=20261205b"></script>
     <script src="js/jurnal.js?v=20261206c"></script>
-    <script src="js/app.js?v=20261207d"></script>
+    <script src="js/app.js?v=20261207e"></script>
 </body>
 </html>

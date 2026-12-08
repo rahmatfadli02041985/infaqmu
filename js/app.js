@@ -32,6 +32,7 @@ let feedLayoutMode = 'feed';
 let monthlyChartInstance = null;
 let pendingDeleteId = null;
 let isWaFormEditable = false;
+let monthlyNewsTitleMigrationScheduled = false;
 let waEditSnapshot = null;
 let currentStorySlide = 0;
 let expandedPosterIds = new Set();
@@ -515,10 +516,10 @@ function applySettingsToUI() {
     if (beyondOrgName) beyondOrgName.textContent = appSettings.orgName;
     if (beyondOrgHandle) beyondOrgHandle.textContent = '@infaqmu peduli • PRM Bandar Malela';
     mountBeyondPinInputs();
-    // Tampilkan / sembunyikan menu Beranda untuk Jamaah/Viewer jika sedang login
+    // Beranda selalu tersedia untuk Admin, Anggota, dan User.
     if (currentRole) {
         const isAdmin = currentRole === 'admin';
-        const canSeeFeed = isAdmin || appSettings.showFeedForViewer === true;
+        const canSeeFeed = isAdmin || currentRole === 'anggota' || currentRole === 'viewer' || appSettings.showFeedForViewer === true;
         const sidebarFeedBtn = document.getElementById('sidebar-nav-btn-feed');
         if (sidebarFeedBtn) {
             sidebarFeedBtn.classList.toggle('hidden', !canSeeFeed);
@@ -527,6 +528,13 @@ function applySettingsToUI() {
         if (navFeedBtn) {
             navFeedBtn.classList.toggle('hidden', !canSeeFeed);
             navFeedBtn.classList.toggle('flex', canSeeFeed);
+        }
+        const sidebarJurnalBtn = document.getElementById('sidebar-nav-btn-jurnal');
+        if (sidebarJurnalBtn) sidebarJurnalBtn.classList.toggle('hidden', currentRole === 'viewer');
+        const navJurnalBtn = document.getElementById('nav-btn-jurnal');
+        if (navJurnalBtn) {
+            navJurnalBtn.classList.toggle('hidden', currentRole === 'viewer');
+            navJurnalBtn.classList.toggle('flex', currentRole !== 'viewer');
         }
     }
 }
@@ -731,7 +739,7 @@ function grantAccess(role, options = {}) {
     if (sidebarRoleBadge) {
         sidebarRoleBadge.textContent = roleLabel;
     }
-    const canSeeFeed = isAdmin || appSettings.showFeedForViewer === true;
+    const canSeeFeed = isAdmin || role === 'anggota' || role === 'viewer' || appSettings.showFeedForViewer === true;
     const sidebarFeedBtn = document.getElementById('sidebar-nav-btn-feed');
     if (sidebarFeedBtn) {
         sidebarFeedBtn.classList.toggle('hidden', !canSeeFeed);
@@ -773,9 +781,11 @@ function grantAccess(role, options = {}) {
     // Navigasi Jurnal Kas: tampil untuk Admin dan Jamaah
     const navJurnalBtn = document.getElementById('nav-btn-jurnal');
     if (navJurnalBtn) {
-        navJurnalBtn.classList.remove('hidden');
-        navJurnalBtn.classList.add('flex');
+        navJurnalBtn.classList.toggle('hidden', role === 'viewer');
+        navJurnalBtn.classList.toggle('flex', role !== 'viewer');
     }
+    const sidebarJurnalBtn = document.getElementById('sidebar-nav-btn-jurnal');
+    if (sidebarJurnalBtn) sidebarJurnalBtn.classList.toggle('hidden', role === 'viewer');
 
     // Highlight Story Laporan InfaqMu: tampil untuk Admin dan Jamaah
     const storyWaBtn = document.getElementById('story-highlight-wa');
@@ -833,7 +843,7 @@ function grantAccess(role, options = {}) {
         try {
             const savedView = sessionStorage.getItem(APP_SESSION_VIEW_KEY);
             const validViews = ['feed', 'wa', 'jurnal', 'takziah', 'stats'];
-            if (validViews.includes(savedView) && (savedView !== 'feed' || isAdmin || appSettings.showFeedForViewer === true)) {
+            if (validViews.includes(savedView) && (savedView !== 'feed' || isAdmin || role === 'anggota' || role === 'viewer' || appSettings.showFeedForViewer === true) && (savedView !== 'jurnal' || role !== 'viewer')) {
                 targetView = savedView;
             }
         } catch (e) {}
@@ -842,6 +852,22 @@ function grantAccess(role, options = {}) {
 
     if (!options.restoreSession && isAdmin) {
         showToast('Selamat datang, Admin! Menampilkan sistem InfaqMu.', 'success');
+    }
+
+    if (isAdmin && !monthlyNewsTitleMigrationScheduled && sbCredentials?.url && sbCredentials?.key) {
+        monthlyNewsTitleMigrationScheduled = true;
+        window.setTimeout(async () => {
+            try {
+                const synced = await syncInitialData(false);
+                if (synced && typeof migrateExistingMonthlyNewsTitles === 'function') {
+                    await migrateExistingMonthlyNewsTitles();
+                }
+            } catch (error) {
+                console.warn('Migrasi judul berita laporan bulanan gagal:', error);
+            } finally {
+                monthlyNewsTitleMigrationScheduled = false;
+            }
+        }, 250);
     }
 }
 
@@ -880,10 +906,14 @@ function clearSearch() {
 }
 
 function switchMainView(view) {
+    if (view === 'jurnal' && currentRole === 'viewer') {
+        showToast('Menu Jurnal Kas Ranting hanya tersedia untuk Anggota dan Admin.', 'info');
+        return;
+    }
     if (view === 'feed' && currentRole !== 'admin') {
-        const canSeeFeed = appSettings.showFeedForViewer === true;
+        const canSeeFeed = currentRole === 'anggota' || currentRole === 'viewer' || appSettings.showFeedForViewer === true;
         if (!canSeeFeed) {
-            showToast('Menu Beranda sedang disembunyikan untuk Jamaah.', 'info');
+            showToast('Menu Beranda tidak tersedia untuk level ini.', 'info');
             return;
         }
     }
@@ -898,7 +928,7 @@ function switchMainView(view) {
     ensureTakziahMenuAndViewMounted();
     const navFeedEl = document.getElementById('nav-btn-feed');
     if (navFeedEl) {
-        const canSeeFeed = currentRole === 'admin' || appSettings.showFeedForViewer === true;
+        const canSeeFeed = currentRole === 'admin' || currentRole === 'anggota' || currentRole === 'viewer' || appSettings.showFeedForViewer === true;
         if (!canSeeFeed) {
             navFeedEl.className = 'hidden';
         } else {
@@ -910,7 +940,7 @@ function switchMainView(view) {
     const navWaEl = document.getElementById('nav-btn-wa');
     if (navWaEl) navWaEl.className = view === 'wa' ? activeCls : inactiveCls;
     const navJurnalEl = document.getElementById('nav-btn-jurnal');
-    if (navJurnalEl) navJurnalEl.className = view === 'jurnal' ? activeCls : inactiveCls;
+    if (navJurnalEl) navJurnalEl.className = currentRole === 'viewer' ? 'hidden' : (view === 'jurnal' ? activeCls : inactiveCls);
     const navTakziahEl = document.getElementById('nav-btn-takziah');
     if (navTakziahEl) navTakziahEl.className = view === 'takziah' ? activeCls : inactiveCls;
 
@@ -949,6 +979,9 @@ function updateSidebarNavActive(view) {
     items.forEach(item => {
         const btn = document.getElementById(item.id);
         if (!btn) return;
+        const isRestricted = item.view === 'jurnal' && currentRole === 'viewer';
+        btn.classList.toggle('hidden', isRestricted);
+        if (isRestricted) return;
         const isActive = item.view === view;
         const icon = btn.querySelector('.sidebar-icon');
         if (isActive) {
@@ -1228,18 +1261,22 @@ function openPostInFullMode(txKey) {
 
 function renderInstagramGrid(list) {
     const container = document.getElementById('grid-view');
+    const isAdmin = currentRole === 'admin';
     container.innerHTML = list.map(tx => {
         const txKey = String(tx.id);
         const grad = getThemeGradient(tx.theme);
         return `
-            <button type="button" onclick="openPostInFullMode('${txKey}')" class="aspect-square ${tx.image ? 'bg-slate-900' : 'bg-gradient-to-br ' + grad} p-2.5 text-left text-white flex flex-col justify-between overflow-hidden relative active:scale-95 transition-transform cursor-pointer group">
+            <div class="aspect-square ${tx.image ? 'bg-slate-900' : 'bg-gradient-to-br ' + grad} overflow-hidden relative group rounded-xl">
                 ${tx.image ? `
                     <img src="${escapeHtml(tx.image)}" alt="${escapeHtml(tx.title)}" class="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition-transform duration-300">
                     <div class="absolute inset-0 bg-gradient-to-t from-black/80 via-black/35 to-black/20 pointer-events-none"></div>
                 ` : ''}
-                <span class="relative z-10 text-[9px] font-bold uppercase bg-black/40 backdrop-blur-xs px-1.5 py-0.5 rounded w-fit">${escapeHtml(tx.category)}</span>
-                <div class="relative z-10 font-display font-bold text-[11px] leading-tight line-clamp-3 drop-shadow-sm">${escapeHtml(tx.title)}</div>
-            </button>
+                <button type="button" onclick="openPostInFullMode('${txKey}')" aria-label="Buka berita ${escapeHtml(tx.title)}" class="absolute inset-0 w-full h-full p-2.5 text-left text-white flex flex-col justify-between active:scale-[0.99] transition-transform cursor-pointer">
+                    <span class="relative z-10 text-[9px] font-bold uppercase bg-black/40 backdrop-blur-xs px-1.5 py-0.5 rounded w-fit">${escapeHtml(tx.category)}</span>
+                    <div class="relative z-10 font-display font-bold text-[11px] leading-tight line-clamp-3 drop-shadow-sm">${escapeHtml(tx.title)}</div>
+                </button>
+                ${isAdmin ? `<button type="button" onclick="event.stopPropagation(); promptDeleteTransaction('${txKey}')" aria-label="Hapus berita ${escapeHtml(tx.title)}" class="absolute top-2 right-2 z-20 px-2 py-1 rounded-lg bg-rose-600 text-white text-[10px] font-bold shadow">Hapus</button>` : ''}
+            </div>
         `;
     }).join('');
 }

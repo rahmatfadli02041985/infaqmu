@@ -605,6 +605,7 @@ function parseSumExpression(exprStr) {
 function buildWaReportCalculationFromState(reportObj) {
     const monthName = MONTH_NAMES[parseInt(reportObj.month, 10) - 1] || 'Oktober';
     const yearStr = String(reportObj.year || '2026');
+    const packageCount = getWaReportSembakoPackageCount(reportObj);
 
     let totalNewIncome = 0;
     const incomeLines = (reportObj.incomes || []).map(item => {
@@ -658,7 +659,100 @@ function buildWaReportCalculationFromState(reportObj) {
         "_Wassalamu'alaikum warohmatullahi wabarokatuh._ 🙏"
     ].join('\n');
 
-    return { monthName, yearStr, totalNewIncome, totalIncomeAll, prevAmt, totalExpenseAll, endingBalance, incomeLines, expenseLines, waText, notesText };
+    return { monthName, yearStr, packageCount, totalNewIncome, totalIncomeAll, prevAmt, totalExpenseAll, endingBalance, incomeLines, expenseLines, waText, notesText };
+}
+
+function getWaReportSembakoPackageCount(reportObj) {
+    const expenses = Array.isArray(reportObj?.expenses) ? reportObj.expenses : [];
+    const candidates = expenses.map(item => ({
+        item,
+        qty: Math.max(0, Math.floor(Number(item?.qty) || 0)),
+        text: `${item?.name || ''} ${item?.unit || ''}`.toLocaleLowerCase('id-ID')
+    })).filter(entry => entry.qty > 0);
+    if (!candidates.length) return 0;
+
+    const explicitPackages = candidates.filter(entry => {
+        const describesSembakoPackage = /paket|parsel/.test(entry.text) && !/sumbangan|kemalangan|santunan/.test(entry.text);
+        return describesSembakoPackage || /keluarga|penerima/.test(entry.text);
+    });
+    const countable = explicitPackages.length ? explicitPackages : candidates.filter(entry => !/butir|telur|botol|liter|kilogram|\bkg\b|gram|\bml\b|susu|madu|multivitamin/.test(entry.text));
+    const counts = new Map();
+    countable.forEach(entry => counts.set(entry.qty, (counts.get(entry.qty) || 0) + 1));
+    return [...counts.entries()].sort((a, b) => b[1] - a[1] || b[0] - a[0])[0]?.[0] || candidates[0].qty;
+}
+
+function getPublishedSembakoPackageCount(reportObj, transaction) {
+    const reportCount = getWaReportSembakoPackageCount(reportObj);
+    if (reportCount > 0) return reportCount;
+    const sourceText = `${transaction?.title || ''} ${transaction?.description || ''}`;
+    const match = sourceText.match(/\b(\d+)\s*(?:paket|parsel|keluarga|penerima|dhuafa|anak)\b/i);
+    return match ? Number(match[1]) : 0;
+}
+
+function buildMonthlySembakoNewsTitle(monthName, yearStr, packageCount) {
+    return `Laporan Penerimaan & Penyaluran ${packageCount} Paket Sembako ${monthName} ${yearStr}.`;
+}
+
+let monthlyNewsTitleMigrationPromise = null;
+
+async function migrateExistingMonthlyNewsTitles() {
+    if (currentRole !== 'admin') return 0;
+    if (monthlyNewsTitleMigrationPromise) return monthlyNewsTitleMigrationPromise;
+
+    monthlyNewsTitleMigrationPromise = (async () => {
+        const reportNews = transactions.filter(tx => {
+            if (tx.type !== 'news' || !tx.tx_date || tx.tx_date.length < 7) return false;
+            const category = String(tx.category || '').trim().toLocaleLowerCase('id-ID');
+            return category === 'laporan keuangan bulanan' || String(tx.id).startsWith('local-news-auto-');
+        });
+        let updatedCount = 0;
+        const failures = [];
+
+        for (const tx of reportNews) {
+            const periodKey = tx.tx_date.substring(0, 7);
+            const [yearStr, month] = periodKey.split('-');
+            const monthName = MONTH_NAMES[Number(month) - 1];
+            if (!monthName) continue;
+            const report = waReportsStore?.[periodKey];
+            const packageCount = getPublishedSembakoPackageCount(report, tx);
+            const title = buildMonthlySembakoNewsTitle(monthName, yearStr, packageCount);
+            if (tx.title === title) continue;
+
+            if (sbCredentials?.url && sbCredentials?.key && !String(tx.id).startsWith('local-')) {
+                try {
+                    const saved = await supabaseRestFetch(`infaq_transactions?id=eq.${encodeURIComponent(tx.id)}`, {
+                        method: 'PATCH',
+                        timeout: 12000,
+                        headers: { Prefer: 'return=representation' },
+                        body: { title }
+                    });
+                    if (!Array.isArray(saved) || !saved.length) throw new Error('Supabase tidak mengonfirmasi perubahan judul.');
+                } catch (error) {
+                    failures.push(`${periodKey}: ${error.message}`);
+                    continue;
+                }
+            }
+            tx.title = title;
+            updatedCount += 1;
+        }
+
+        if (updatedCount) {
+            saveLocalCache();
+            refreshDashboard();
+            showToast(`Judul ${updatedCount} berita laporan bulanan diperbarui.`, 'success');
+        }
+        if (failures.length) {
+            showToast(`${failures.length} judul berita belum berhasil diperbarui di Cloud.`, 'error');
+            console.warn('Gagal memperbarui judul laporan bulanan:', failures);
+        }
+        return updatedCount;
+    })();
+
+    try {
+        return await monthlyNewsTitleMigrationPromise;
+    } finally {
+        monthlyNewsTitleMigrationPromise = null;
+    }
 }
 
 function buildWaReportCalculationAndText() {
@@ -872,7 +966,7 @@ async function saveAndPublishWaReport() {
             id: autoNewsId,
             type: 'news',
             category: 'Penyaluran',
-            title: `Laporan & Penyaluran InfaqMU Bulan ${calc.monthName} ${calc.yearStr}`,
+            title: buildMonthlySembakoNewsTitle(calc.monthName, calc.yearStr, calc.packageCount),
             description: `Alhamdulillah, telah terlaksana ${waFormState.expenseGroupTitle} untuk bulan ${calc.monthName} ${calc.yearStr}. Rincian: ${calc.expenseLines.join(' ')} Total tersalurkan Rp ${formatIndoDots(calc.totalExpenseAll)},- dengan saldo akhir kas Rp ${formatIndoDots(calc.endingBalance)},-.` + (calc.notesText ? ` Catatan: ${calc.notesText}` : ''),
             amount: calc.totalExpenseAll,
             tx_date: txDateStr,
@@ -1022,7 +1116,7 @@ async function saveAllMonthsToDatabase() {
                 id: autoNewsId,
                 type: 'news',
                 category: 'Penyaluran',
-                title: `Laporan & Penyaluran InfaqMU Bulan ${calc.monthName} ${calc.yearStr}`,
+                title: buildMonthlySembakoNewsTitle(calc.monthName, calc.yearStr, calc.packageCount),
                 description: `Alhamdulillah, telah terlaksana ${report.expenseGroupTitle || 'Penyaluran'} untuk bulan ${calc.monthName} ${calc.yearStr}. Rincian: ${calc.expenseLines.join(' ')} Total tersalurkan Rp ${formatIndoDots(calc.totalExpenseAll)},- dengan saldo akhir kas Rp ${formatIndoDots(calc.endingBalance)},-.` + (report.notes ? ` Catatan: ${report.notes}` : ''),
                 amount: calc.totalExpenseAll,
                 tx_date: txDateStr,
