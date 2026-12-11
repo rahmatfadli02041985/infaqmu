@@ -651,6 +651,9 @@
                             <input type="text" id="wa-recipient-reference-input" disabled maxlength="100" placeholder="Masukkan nama penerima bantuan / dhuafa" class="min-w-0 flex-1 px-2.5 py-2 rounded-lg border border-sky-200 bg-white text-xs outline-none focus:border-sky-500 disabled:bg-slate-50">
                             <button type="button" id="btn-add-wa-recipient-reference" onclick="addWaRecipientReference()" disabled class="shrink-0 rounded-lg bg-sky-700 px-3 py-2 text-[10px] font-bold text-white disabled:opacity-40">Tambah</button>
                         </div>
+                        <div class="mb-2.5">
+                            <input type="search" id="wa-recipient-reference-search" oninput="renderWaRecipientReferenceRows()" placeholder="Cari nama penerima..." aria-label="Cari nama penerima pada tabel referensi" class="w-full rounded-lg border border-sky-200 bg-sky-50/50 px-3 py-2 text-xs outline-none transition focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-100">
+                        </div>
                         <div class="overflow-x-auto rounded-lg border border-sky-100 bg-white">
                             <table class="w-full min-w-[340px] text-left text-[10px]">
                                 <thead class="bg-sky-100/70 text-sky-900"><tr><th class="px-2.5 py-2">No</th><th class="px-2.5 py-2">Nama Penerima</th><th class="px-2.5 py-2 text-center">Prioritas</th><th class="px-2.5 py-2 text-right">Aksi</th></tr></thead>
@@ -1193,7 +1196,7 @@
     <!-- SKRIP APLIKASI TERMODULARISASI -->
     <script src="js/config.js?v=20261127d"></script>
     <script src="js/ledger.js?v=20261207a"></script>
-    <script src="js/wa-report.js?v=20261207n"></script>
+    <script src="js/wa-report.js?v=20261211a"></script>
     <script src="js/takziah.js?v=20261211a"></script>
     <script src="js/jurnal.js?v=20261206c"></script>
     <script src="js/app.js?v=20261211c"></script>

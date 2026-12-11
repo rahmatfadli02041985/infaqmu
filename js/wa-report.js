@@ -458,7 +458,15 @@ function renderWaRecipientReferenceRows() {
         tbody.innerHTML = '<tr><td colspan="4" class="px-3 py-3 text-center text-slate-400">Belum ada nama referensi.</td></tr>';
         return;
     }
-    tbody.innerHTML = names.map((name, index) => `
+    const query = (document.getElementById('wa-recipient-reference-search')?.value || '').trim().toLocaleLowerCase('id-ID');
+    const visibleNames = names
+        .map((name, index) => ({ name, index }))
+        .filter(item => !query || item.name.toLocaleLowerCase('id-ID').includes(query));
+    if (!visibleNames.length) {
+        tbody.innerHTML = '<tr><td colspan="4" class="px-3 py-3 text-center text-slate-400">Nama penerima tidak ditemukan.</td></tr>';
+        return;
+    }
+    tbody.innerHTML = visibleNames.map(({ name, index }) => `
         <tr>
             <td class="px-2.5 py-2 text-sky-800">${index + 1}</td>
             <td class="px-2.5 py-2 font-semibold text-slate-700">${escapeHtml(name)}</td>
