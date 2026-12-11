@@ -89,7 +89,7 @@ let waFormState = {
     ]
 };
 
-function showInAppDialog({ title = 'Konfirmasi', message = '', inputDefault = null, confirmText = 'Lanjutkan', cancelText = 'Batal' }) {
+function showInAppDialog({ title = 'Konfirmasi', message = '', inputDefault = null, confirmText = 'Lanjutkan', cancelText = 'Batal', singleAction = false }) {
     return new Promise((resolve) => {
         const modal = document.getElementById('inapp-dialog-modal');
         const titleEl = document.getElementById('inapp-dialog-title');
@@ -102,6 +102,9 @@ function showInAppDialog({ title = 'Konfirmasi', message = '', inputDefault = nu
         msgEl.textContent = message;
         okBtn.textContent = confirmText;
         cancelBtn.textContent = cancelText;
+        cancelBtn.classList.toggle('hidden', singleAction);
+        okBtn.parentElement?.classList.toggle('grid-cols-1', singleAction);
+        okBtn.parentElement?.classList.toggle('grid-cols-2', !singleAction);
 
         if (inputDefault !== null) {
             inputEl.classList.remove('hidden');

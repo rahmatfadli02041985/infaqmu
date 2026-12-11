@@ -790,7 +790,8 @@ function showTakziahPaymentDate(memberId, eventId) {
         title: 'Tanggal Pembayaran Iuran',
         message: `${member.name} • ${event.label} • ${formatRupiahCompactNoSpace(amount)} • ${paymentDate}`,
         confirmText: 'Tutup',
-        cancelText: 'Tutup'
+        cancelText: 'Tutup',
+        singleAction: true
     });
 }
 
