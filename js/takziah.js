@@ -499,9 +499,9 @@ function renderTakziahView() {
             }
             return `
                 <td class="border border-slate-800 px-2.5 py-2 text-right font-medium text-slate-900 bg-white">
-                    <span class="px-2 py-0.5 rounded text-[11px] font-bold ${isPaid ? 'bg-emerald-50 text-emerald-800' : 'bg-rose-50 text-rose-700'}">
+                    <button type="button" onclick="showTakziahPaymentDate('${m.id}', '${ev.id}')" class="px-2 py-0.5 rounded text-[11px] font-bold cursor-pointer transition hover:ring-2 hover:ring-emerald-300 focus:outline-none focus:ring-2 focus:ring-emerald-500 ${isPaid ? 'bg-emerald-50 text-emerald-800' : 'bg-rose-50 text-rose-700'}" title="Klik untuk melihat tanggal pembayaran">
                         ${formatRupiahCompactNoSpace(val)}
-                    </span>
+                    </button>
                 </td>
             `;
         }).join('');
@@ -774,6 +774,24 @@ function normalizeTakziahPaymentDate(value) {
     if (/^\d{4}-\d{2}-\d{2}$/.test(text)) return text;
     const dmy = text.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/);
     return dmy ? `${dmy[3]}-${dmy[2].padStart(2, '0')}-${dmy[1].padStart(2, '0')}` : '';
+}
+
+function showTakziahPaymentDate(memberId, eventId) {
+    const member = (takziahState.members || []).find(item => String(item.id) === String(memberId));
+    const event = (takziahState.events || []).find(item => String(item.id) === String(eventId));
+    if (!member || !event) return;
+
+    const amount = Number(member.payments?.[eventId]) || 0;
+    const rawDate = member.paymentDates?.[eventId];
+    const paymentDate = amount > 0
+        ? (formatTakziahDateText(rawDate) || String(rawDate || 'Tanggal belum tercatat'))
+        : 'Belum ada pembayaran';
+    showInAppDialog({
+        title: 'Tanggal Pembayaran Iuran',
+        message: `${member.name} • ${event.label} • ${formatRupiahCompactNoSpace(amount)} • ${paymentDate}`,
+        confirmText: 'Tutup',
+        cancelText: 'Tutup'
+    });
 }
 
 function showTakziahPaymentActions({ member, event, amount, date }) {
