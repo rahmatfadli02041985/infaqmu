@@ -471,7 +471,7 @@ function renderWaRecipientReferenceRows() {
             <td class="px-2.5 py-2 text-sky-800">${index + 1}</td>
             <td class="px-2.5 py-2 font-semibold text-slate-700">${escapeHtml(name)}</td>
             <td class="px-2.5 py-2 text-center"><input type="checkbox" aria-label="Prioritaskan ${escapeHtml(name)} di daftar penerima" onchange="toggleWaRecipientPriority(${index}, this.checked)" ${isWaRecipientPrioritized(name) ? 'checked' : ''} ${isWaFormEditable ? '' : 'disabled'} class="h-4 w-4 cursor-pointer accent-sky-700 disabled:cursor-not-allowed"></td>
-            <td class="px-2.5 py-2 text-right"><button type="button" onclick="removeWaRecipientReference(${index})" ${isWaFormEditable ? '' : 'disabled'} class="rounded-md bg-rose-50 px-2 py-1 text-[9px] font-bold text-rose-700 hover:bg-rose-100 disabled:opacity-40">Hapus</button></td>
+            <td class="px-2.5 py-2 text-right"><div class="inline-flex items-center justify-end gap-1"><button type="button" onclick="editWaRecipientReference(${index})" ${isWaFormEditable ? '' : 'disabled'} class="rounded-md bg-sky-50 px-2 py-1 text-[9px] font-bold text-sky-800 hover:bg-sky-100 disabled:opacity-40">Edit</button><button type="button" onclick="removeWaRecipientReference(${index})" ${isWaFormEditable ? '' : 'disabled'} class="rounded-md bg-rose-50 px-2 py-1 text-[9px] font-bold text-rose-700 hover:bg-rose-100 disabled:opacity-40">Hapus</button></div></td>
         </tr>
     `).join('');
 }
@@ -544,6 +544,45 @@ async function addWaRecipientReference() {
     waReportsStore[WA_RECIPIENT_REFERENCE_KEY] = names;
     if (input) input.value = '';
     await persistWaRecipientReferenceNames();
+}
+
+async function editWaRecipientReference(index) {
+    if (currentRole !== 'admin' || !isWaFormEditable) return;
+    const names = getWaRecipientReferenceNames();
+    if (!Number.isInteger(index) || index < 0 || index >= names.length) return;
+
+    const oldName = names[index];
+    const enteredName = await showInAppDialog({
+        title: 'Edit Nama Penerima',
+        message: 'Ubah nama pada tabel referensi penerima.',
+        inputDefault: oldName,
+        confirmText: 'Simpan',
+        cancelText: 'Batal'
+    });
+    if (enteredName === null || enteredName === false) return;
+
+    const newName = String(enteredName).trim().replace(/\s+/g, ' ');
+    if (!newName) {
+        showToast('Nama penerima tidak boleh kosong.', 'info');
+        return;
+    }
+    const normalizedNewName = normalizeWaRecipientName(newName);
+    if (names.some((name, nameIndex) => nameIndex !== index && normalizeWaRecipientName(name) === normalizedNewName)) {
+        showToast('Nama tersebut sudah ada di tabel referensi.', 'info');
+        return;
+    }
+
+    const normalizedOldName = normalizeWaRecipientName(oldName);
+    names[index] = newName;
+    waReportsStore[WA_RECIPIENT_REFERENCE_KEY] = names;
+    waReportsStore[WA_RECIPIENT_PRIORITY_KEY] = (Array.isArray(waReportsStore[WA_RECIPIENT_PRIORITY_KEY]) ? waReportsStore[WA_RECIPIENT_PRIORITY_KEY] : [])
+        .map(name => normalizeWaRecipientName(name) === normalizedOldName ? newName : name);
+    waFormState.recipients = cleanWaRecipientNames((waFormState.recipients || []).map(name =>
+        normalizeWaRecipientName(name) === normalizedOldName ? newName : name
+    ));
+
+    await persistWaRecipientReferenceNames();
+    updateWaLivePreview();
 }
 
 async function removeWaRecipientReference(index) {
