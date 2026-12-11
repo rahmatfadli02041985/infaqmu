@@ -37,6 +37,42 @@ let waEditSnapshot = null;
 let currentStorySlide = 0;
 let expandedPosterIds = new Set();
 
+function updateLoginGreetingAndDate(now = new Date()) {
+    const hour = now.getHours();
+    const greetingPeriod = hour >= 4 && hour < 11
+        ? 'pagi'
+        : hour >= 11 && hour < 15
+            ? 'siang'
+            : hour >= 15 && hour < 19
+                ? 'sore'
+                : 'malam';
+    const greeting = `Assalamu’alaikum, selamat ${greetingPeriod}`;
+    const gregorian = new Intl.DateTimeFormat('id-ID', {
+        weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'
+    }).format(now);
+
+    let hijri;
+    try {
+        hijri = new Intl.DateTimeFormat('id-ID-u-ca-islamic-umalqura', {
+            day: 'numeric', month: 'long', year: 'numeric'
+        }).format(now);
+    } catch (error) {
+        hijri = new Intl.DateTimeFormat('id-ID-u-ca-islamic', {
+            day: 'numeric', month: 'long', year: 'numeric'
+        }).format(now);
+    }
+
+    ['login-greeting', 'beyond-login-greeting'].forEach(id => {
+        const element = document.getElementById(id);
+        if (element) element.textContent = greeting;
+    });
+    const dateText = `${gregorian} M • ${hijri} H`;
+    ['login-calendar-date', 'beyond-login-calendar-date'].forEach(id => {
+        const element = document.getElementById(id);
+        if (element) element.textContent = dateText;
+    });
+}
+
 let waFormState = {
     month: '10',
     year: '2026',
@@ -145,6 +181,8 @@ async function confirmAdminPinForDeletion(actionLabel = 'menghapus data') {
 
 document.addEventListener('DOMContentLoaded', () => {
     try {
+        updateLoginGreetingAndDate();
+        window.setInterval(updateLoginGreetingAndDate, 60 * 1000);
         loadLocalFallbackData();
         loadLocalSuggestionItems();
         loadTakziahState();
