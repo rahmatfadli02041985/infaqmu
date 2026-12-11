@@ -1771,14 +1771,15 @@ async function handleSaveNews(e) {
     const oldRow = id ? transactions.find(t => String(t.id) === String(id)) : null;
     const isCloudRow = Boolean(oldRow && !String(oldRow.id).startsWith('local-'));
     let savedId = id || `local-news-${Date.now()}`;
+    let imageColumnUnavailable = false;
 
     if (sbCredentials.url && sbCredentials.key) {
-        try {
+        const persistNews = async (cloudPayload) => {
             if (isCloudRow) {
                 const updated = await supabaseRestFetch(`infaq_transactions?id=eq.${encodeURIComponent(id)}`, {
                     method: 'PATCH',
                     headers: { Prefer: 'return=representation' },
-                    body: payload
+                    body: cloudPayload
                 });
                 if (!Array.isArray(updated) || updated.length === 0) {
                     throw new Error('Berita tidak ditemukan di Cloud atau akses tulis ditolak.');
@@ -1787,12 +1788,28 @@ async function handleSaveNews(e) {
                 const inserted = await supabaseRestFetch('infaq_transactions', {
                     method: 'POST',
                     headers: { Prefer: 'return=representation' },
-                    body: [{ ...payload, aamiin_count: oldRow?.aamiin_count || 1 }]
+                    body: [{ ...cloudPayload, aamiin_count: oldRow?.aamiin_count || 1 }]
                 });
                 if (!Array.isArray(inserted) || inserted.length === 0) {
                     throw new Error('Supabase tidak mengonfirmasi penyimpanan berita.');
                 }
                 if (inserted[0]?.id != null) savedId = inserted[0].id;
+            }
+        };
+
+        try {
+            try {
+                await persistNews(payload);
+            } catch (err) {
+                const missingImageColumn = /could not find the ['\"]image['\"] column|column ['\"]?image['\"]? does not exist/i.test(err.message || '');
+                if (!missingImageColumn) throw err;
+
+                // Kompatibilitas untuk tabel Supabase lama yang belum memiliki kolom image.
+                const compatiblePayload = { ...payload };
+                delete compatiblePayload.image;
+                await persistNews(compatiblePayload);
+                payload.image = null;
+                imageColumnUnavailable = Boolean(imageData);
             }
         } catch (err) {
             showToast(`Berita gagal disimpan ke Supabase: ${err.message}`, 'error');
@@ -1813,7 +1830,9 @@ async function handleSaveNews(e) {
     refreshDashboard();
     if (sbCredentials.url && sbCredentials.key) {
         await syncInitialData(false);
-        showToast(id ? 'Berita berhasil diperbarui dan disimpan ke Supabase.' : 'Berita berhasil diterbitkan ke Supabase.', 'success');
+        showToast(imageColumnUnavailable
+            ? 'Berita berhasil disimpan. Foto tidak tersimpan karena kolom image belum tersedia di Supabase.'
+            : (id ? 'Berita berhasil diperbarui dan disimpan ke Supabase.' : 'Berita berhasil diterbitkan ke Supabase.'), imageColumnUnavailable ? 'info' : 'success');
     } else {
         showToast('Supabase belum dikonfigurasi. Berita hanya tersimpan di perangkat ini.', 'error');
     }
