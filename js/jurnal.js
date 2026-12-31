@@ -2361,6 +2361,11 @@ function loadJurnalKasState() {
         jurnalKasCategories = [];
     }
 
+    if (migrateLegacyJurnalCategoryName()) {
+        saveJurnalKasState(true);
+        saveJurnalCategoryState(true);
+    }
+
     if (typeof takziahState !== 'undefined' && Array.isArray(takziahState.members)) {
         let descriptionsChanged = false;
         jurnalKasState.forEach(item => {
@@ -3779,6 +3784,281 @@ function exportJurnalToPDF() {
     printWindow.document.close();
     printWindow.focus();
     printWindow.onafterprint = () => printWindow.close();
+    printWindow.setTimeout(() => printWindow.print(), 250);
+}
+
+let jurnalReportPeriod = null;
+
+function migrateLegacyJurnalCategoryName() {
+    const oldName = 'Infaq Tabung Pengajian';
+    const newName = 'Infaq Keranjang Pengajian';
+    let changed = false;
+    (jurnalKasState || []).forEach(item => {
+        if (item.category === oldName) {
+            item.category = newName;
+            changed = true;
+        }
+    });
+    if ((jurnalKasCategories || []).includes(oldName)) {
+        jurnalKasCategories = jurnalKasCategories.map(category => category === oldName ? newName : category);
+        changed = true;
+    }
+    return changed;
+}
+
+function getJurnalReportPeriod() {
+    if (jurnalReportPeriod) return jurnalReportPeriod;
+    const latest = getJurnalWithCumulativeBalance()
+        .map(item => getJurnalTransactionIsoDate(item))
+        .filter(Boolean)
+        .sort()
+        .pop();
+    const fallback = new Date().toISOString().slice(0, 7);
+    const period = latest ? latest.slice(0, 7) : fallback;
+    jurnalReportPeriod = {
+        mode: 'month',
+        year: period.slice(0, 4),
+        month: period.slice(5, 7),
+        startYear: period.slice(0, 4),
+        endYear: period.slice(0, 4)
+    };
+    return jurnalReportPeriod;
+}
+
+function setJurnalReportPeriod(key, value) {
+    const period = getJurnalReportPeriod();
+    period[key] = value;
+    if (key === 'mode' && value === 'range') {
+        period.startYear = period.year;
+        period.endYear = period.year;
+    }
+    if (key === 'startYear' && Number(period.startYear) > Number(period.endYear)) period.endYear = period.startYear;
+    if (key === 'endYear' && Number(period.endYear) < Number(period.startYear)) period.startYear = period.endYear;
+    renderJurnalReportView();
+}
+
+function getJurnalReportData() {
+    const period = getJurnalReportPeriod();
+    const rows = getJurnalWithCumulativeBalance();
+    const mode = period.mode || 'month';
+    const startYear = mode === 'range' ? period.startYear : period.year;
+    const endYear = mode === 'range' ? period.endYear : period.year;
+    const startDate = mode === 'month' ? `${period.year}-${period.month}-01` : `${startYear}-01-01`;
+    const endDate = mode === 'month'
+        ? `${period.year}-${period.month}-${String(new Date(Number(period.year), Number(period.month), 0).getDate()).padStart(2, '0')}`
+        : `${endYear}-12-31`;
+    const monthNames = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+    const periodLabel = mode === 'month'
+        ? `${monthNames[Number(period.month) - 1]} ${period.year}`
+        : mode === 'year' ? `Tahun ${period.year}` : `Tahun ${startYear} s.d. ${endYear}`;
+    const monthRows = rows.filter(item => {
+        const date = getJurnalTransactionIsoDate(item);
+        return date && date >= startDate && date <= endDate;
+    });
+    const previousRows = rows.filter(item => {
+        const date = getJurnalTransactionIsoDate(item);
+        return date && date < startDate;
+    });
+    const incomeRows = monthRows.filter(item => Number(item.in) > 0);
+    const expenseRows = monthRows.filter(item => Number(item.out) > 0);
+    const income = incomeRows.reduce((sum, item) => sum + (Number(item.in) || 0), 0);
+    const expense = expenseRows.reduce((sum, item) => sum + (Number(item.out) || 0), 0);
+    const opening = previousRows.length ? Number(previousRows[previousRows.length - 1].runningBalance) || 0 : 0;
+    const groupRows = (list, amountKey) => {
+        const grouped = new Map();
+        list.forEach(item => {
+            const category = String(item.category || 'Tanpa Kategori').trim() || 'Tanpa Kategori';
+            const current = grouped.get(category) || { category, amount: 0, count: 0 };
+            current.amount += Number(item[amountKey]) || 0;
+            current.count += 1;
+            grouped.set(category, current);
+        });
+        return [...grouped.values()].sort((a, b) => a.category.localeCompare(b.category, 'id'));
+    };
+    return {
+        period, periodLabel, startDate, endDate, monthRows, incomeRows, expenseRows,
+        incomeCategories: groupRows(incomeRows, 'in'),
+        expenseCategories: groupRows(expenseRows, 'out'),
+        income, expense, opening, net: income - expense, closing: opening + income - expense
+    };
+}
+
+function renderJurnalReportView() {
+    const container = document.getElementById('jurnal-report-view');
+    if (!container || currentRole === 'viewer') return;
+    const data = getJurnalReportData();
+    const monthNames = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+    const years = [...new Set([...getJurnalWithCumulativeBalance().map(item => getJurnalTransactionIsoDate(item)?.slice(0, 4)).filter(Boolean), String(new Date().getFullYear())])].sort().reverse();
+    const yearOptions = selectedYear => years.map(year => `<option value="${year}" ${selectedYear === year ? 'selected' : ''}>${year}</option>`).join('');
+    const reportList = rows => rows.length ? rows.map((item, index) => `
+        <div class="grid grid-cols-[24px_minmax(0,1fr)_92px_78px] items-start gap-2 border-b border-slate-100 py-2 text-xs">
+            <span class="font-bold text-slate-500">${index + 1}.</span><span class="min-w-0 font-semibold text-slate-800">${escapeHtml(item.category)}</span>
+            <strong class="text-right tabular-nums">Rp ${formatIndoDots(item.amount)}</strong><span aria-hidden="true"></span>
+        </div>`).join('') : '<p class="py-2 text-xs italic text-slate-500">Tidak ada transaksi pada periode ini.</p>';
+    const officers = {
+        chair: '', treasurer: '', deputyTreasurer: '', secretary: '', deputySecretary: '',
+        ...(appSettings.jurnalReportSignatories || {})
+    };
+    const officerFields = [
+        ['chair', 'Ketua Ranting'], ['treasurer', 'Bendahara'], ['deputyTreasurer', 'Wakil Bendahara'],
+        ['secretary', 'Sekretaris'], ['deputySecretary', 'Wakil Sekretaris']
+    ];
+    const logo = appSettings.brandLogoDataUrl
+        ? `<img src="${escapeHtml(appSettings.brandLogoDataUrl)}" alt="Logo PRM Bandar Malela" class="h-14 w-14 shrink-0 rounded-full bg-white object-contain p-0.5">`
+        : `<svg viewBox="0 0 64 64" role="img" aria-label="Logo InfaqMU" class="h-14 w-14 shrink-0"><circle cx="32" cy="32" r="29" fill="#064e3b" stroke="#10b981" stroke-width="3"/><circle cx="32" cy="32" r="23" fill="none" stroke="#fbbf24" stroke-width="1.5"/><text x="32" y="36" text-anchor="middle" fill="white" font-family="Arial,sans-serif" font-size="15" font-weight="800">MU</text></svg>`;
+    container.innerHTML = `
+        <div class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 p-4">
+            <div><div class="text-[10px] font-extrabold uppercase tracking-wider text-emerald-800">Laporan berkala</div><h2 class="mt-1 font-display text-lg font-extrabold text-slate-900">Laporan Kas</h2><p class="text-xs text-slate-600">Pilih periode lalu cetak atau simpan sebagai PDF.</p></div>
+            <button type="button" onclick="printJurnalMonthlyReport()" class="rounded-xl bg-sky-700 px-4 py-2.5 text-xs font-extrabold text-white shadow-sm hover:bg-sky-800">Cetak Laporan / PDF</button>
+        </div>
+        <div class="rounded-2xl border border-slate-200 bg-white p-4">
+            <label class="block text-[11px] font-bold text-slate-600">Jenis Periode
+                <select onchange="setJurnalReportPeriod('mode', this.value)" class="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-bold text-slate-800">
+                    <option value="month" ${data.period.mode === 'month' ? 'selected' : ''}>Bulanan</option>
+                    <option value="year" ${data.period.mode === 'year' ? 'selected' : ''}>Tahunan</option>
+                    <option value="range" ${data.period.mode === 'range' ? 'selected' : ''}>Rentang tahun</option>
+                </select>
+            </label>
+            ${data.period.mode === 'month' ? `<div class="mt-3 grid grid-cols-2 gap-3"><label class="text-[11px] font-bold text-slate-600">Bulan<select onchange="setJurnalReportPeriod('month', this.value)" class="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-bold text-slate-800">${monthNames.map((name, index) => `<option value="${String(index + 1).padStart(2, '0')}" ${data.period.month === String(index + 1).padStart(2, '0') ? 'selected' : ''}>${name}</option>`).join('')}</select></label><label class="text-[11px] font-bold text-slate-600">Tahun<select onchange="setJurnalReportPeriod('year', this.value)" class="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-bold text-slate-800">${yearOptions(data.period.year)}</select></label></div>` : data.period.mode === 'year' ? `<label class="mt-3 block text-[11px] font-bold text-slate-600">Tahun<select onchange="setJurnalReportPeriod('year', this.value)" class="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-bold text-slate-800">${yearOptions(data.period.year)}</select></label>` : `<div class="mt-3 grid grid-cols-2 gap-3"><label class="text-[11px] font-bold text-slate-600">Tahun awal<select onchange="setJurnalReportPeriod('startYear', this.value)" class="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-bold text-slate-800">${yearOptions(data.period.startYear)}</select></label><label class="text-[11px] font-bold text-slate-600">Tahun akhir<select onchange="setJurnalReportPeriod('endYear', this.value)" class="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-bold text-slate-800">${yearOptions(data.period.endYear)}</select></label></div>`}
+        </div>
+        ${currentRole === 'admin' ? `<details class="rounded-2xl border border-amber-200 bg-amber-50 p-4"><summary class="cursor-pointer text-sm font-extrabold text-amber-950">Kelola Logo dan Nama Pengurus</summary><p class="mt-1 text-[11px] text-amber-900">Logo yang diunggah akan dipakai bersama pada kop laporan dan logo aplikasi. Ukurannya otomatis disesuaikan.</p>${brandLogoColumnAvailable && jurnalReportSignatoriesColumnAvailable ? '' : '<p class="mt-2 rounded-lg border border-amber-300 bg-white/80 p-2 text-[10px] font-semibold text-amber-900">Sinkronisasi logo dan nama pengurus memerlukan kolom database baru. Jalankan supabase/jurnal_report_signatories.sql di Supabase SQL Editor, lalu muat ulang aplikasi.</p>'}<div class="mt-3 flex flex-wrap items-center gap-3"><div class="flex h-16 w-16 items-center justify-center overflow-hidden rounded-full border border-amber-200 bg-white p-1">${appSettings.brandLogoDataUrl ? `<img src="${escapeHtml(appSettings.brandLogoDataUrl)}" alt="Pratinjau logo" class="h-full w-full object-contain">` : '<span class="text-xs font-extrabold text-emerald-800">MU</span>'}</div><label class="cursor-pointer rounded-xl bg-sky-700 px-3 py-2 text-xs font-extrabold text-white hover:bg-sky-800">Unggah Logo<input type="file" accept="image/png,image/jpeg,image/webp" onchange="handleJurnalBrandLogoUpload(this)" class="hidden"></label>${appSettings.brandLogoDataUrl ? '<button type="button" onclick="removeJurnalBrandLogo()" class="rounded-xl border border-rose-200 bg-white px-3 py-2 text-xs font-bold text-rose-700">Hapus Logo</button>' : ''}<span class="text-[10px] text-slate-600">PNG, JPG, atau WebP. Maksimal 8 MB.</span></div><div class="mt-4 border-t border-amber-200 pt-3"><p class="text-[11px] text-amber-900">Nama pengurus dipakai pada area pengesahan laporan cetak dan disimpan di Supabase.</p><div class="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">${officerFields.map(([key, label]) => `<label class="text-[11px] font-bold text-slate-700">${label}<input id="jurnal-signatory-${key}" type="text" maxlength="120" value="${escapeHtml(officers[key] || '')}" placeholder="Nama ${label.toLowerCase()}" class="mt-1 w-full rounded-xl border border-amber-200 bg-white px-3 py-2 text-xs font-semibold"></label>`).join('')}</div><button type="button" onclick="saveJurnalReportSignatories()" class="mt-3 rounded-xl bg-amber-600 px-4 py-2 text-xs font-extrabold text-white hover:bg-amber-700">Simpan Nama Pengurus</button></div></details>` : ''}
+        <article class="mx-auto w-full max-w-3xl rounded-xl border border-slate-200 bg-white p-5 shadow-sm sm:p-8">
+            <header class="flex items-center gap-3 border-b-2 border-slate-800 pb-3">
+                ${logo}<div class="flex-1 text-center"><div class="text-[10px] font-extrabold uppercase tracking-[0.18em] text-emerald-800">PRM Bandar Malela</div>
+                <h1 class="mt-1 font-serif text-xl font-extrabold text-slate-950">LAPORAN KAS</h1>
+                <p class="text-xs text-slate-600">Muhammadiyah Ranting Bandar Malela</p></div>
+            </header>
+            <h2 class="my-5 text-center text-sm font-extrabold uppercase text-slate-900">Laporan Kas Periode ${data.periodLabel}</h2>
+            <div class="mb-4 flex justify-between gap-3 border-b border-slate-300 py-2 text-xs font-extrabold"><span>Saldo kas awal periode</span><span>Rp ${formatIndoDots(data.opening)}</span></div>
+            <section class="mb-5"><h3 class="border-b border-slate-800 pb-1 text-xs font-extrabold uppercase">Pemasukan kas periode ${data.periodLabel}</h3>${reportList(data.incomeCategories)}<div class="grid grid-cols-[1fr_78px] border-t border-slate-800 pt-2 text-xs font-extrabold"><span>Total pemasukan</span><span class="text-right">Rp ${formatIndoDots(data.income)}</span></div></section>
+            <section class="mb-5"><h3 class="border-b border-slate-800 pb-1 text-xs font-extrabold uppercase">Pengeluaran periode ${data.periodLabel}</h3>${reportList(data.expenseCategories)}<div class="grid grid-cols-[1fr_78px] border-t border-slate-800 pt-2 text-xs font-extrabold"><span>Total pengeluaran</span><span class="text-right">Rp ${formatIndoDots(data.expense)}</span></div></section>
+            <section class="space-y-2 border-t-2 border-slate-800 pt-3 text-xs font-extrabold"><div class="flex flex-wrap items-baseline justify-start gap-x-1 gap-y-1"><span>Saldo awal + pemasukan − pengeluaran</span><span>(Rp ${formatIndoDots(data.opening)} + Rp ${formatIndoDots(data.income)} − Rp ${formatIndoDots(data.expense)})</span></div><div class="flex justify-between border-t border-slate-300 pt-2 text-sm"><span>TOTAL SALDO AKHIR</span><span>Rp ${formatIndoDots(data.closing)}</span></div></section>
+            <div class="mt-10 grid grid-cols-2 gap-8 text-center text-xs text-slate-700"><div><p>Mengetahui,</p><p class="mt-1 font-bold">Ketua Ranting</p><div class="h-16"></div><p>${escapeHtml(officers.chair || '................................')}</p></div><div><p>Bandar Malela, ................................</p><p class="mt-1 font-bold">Bendahara</p><div class="h-16"></div><p>${escapeHtml(officers.treasurer || '................................')}</p></div></div>
+        </article>`;
+}
+
+async function saveJurnalReportSignatories() {
+    if (currentRole !== 'admin') return;
+    const keys = ['chair', 'treasurer', 'deputyTreasurer', 'secretary', 'deputySecretary'];
+    const names = Object.fromEntries(keys.map(key => [key, String(document.getElementById(`jurnal-signatory-${key}`)?.value || '').trim()]));
+    if (keys.some(key => names[key].length > 120)) {
+        showToast('Nama pengurus maksimal 120 karakter.', 'error');
+        return;
+    }
+    if (!sbCredentials?.url || !sbCredentials?.key) {
+        showToast('Koneksi Supabase belum tersedia. Nama pengurus belum tersimpan.', 'error');
+        return;
+    }
+    try {
+        await saveSharedAppState('jurnal_report_signatories', names);
+        jurnalReportSignatoriesColumnAvailable = true;
+        appSettings.jurnalReportSignatories = names;
+        saveLocalCache();
+        renderJurnalReportView();
+        showToast('Referensi nama pengurus berhasil disimpan.', 'success');
+    } catch (error) {
+        const message = String(error?.message || error);
+        if (message.includes('jurnal_report_signatories') || message.includes('PGRST204')) {
+            showToast('Kolom referensi belum tersedia. Jalankan supabase/jurnal_report_signatories.sql di Supabase SQL Editor, lalu coba lagi.', 'error');
+        } else {
+            showToast(`Nama pengurus gagal disimpan: ${message}`, 'error');
+        }
+    }
+}
+
+async function persistJurnalBrandLogo(dataUrl) {
+    if (currentRole !== 'admin') return;
+    if (!brandLogoColumnAvailable) {
+        showToast('Kolom logo belum tersedia. Jalankan supabase/jurnal_report_signatories.sql di Supabase SQL Editor, lalu coba lagi.', 'error');
+        return false;
+    }
+    try {
+        await saveSharedAppState('brand_logo_data_url', dataUrl);
+        appSettings.brandLogoDataUrl = dataUrl;
+        saveLocalCache();
+        applyBrandLogoToApp();
+        if (currentMainView === 'jurnal-report') renderJurnalReportView();
+        showToast(dataUrl ? 'Logo aplikasi dan kop laporan berhasil disinkronkan.' : 'Logo aplikasi dan kop laporan berhasil dihapus.', 'success');
+        return true;
+    } catch (error) {
+        const message = String(error?.message || error);
+        if (message.includes('brand_logo_data_url') || message.includes('PGRST204')) {
+            showToast('Kolom logo belum tersedia. Jalankan supabase/jurnal_report_signatories.sql di Supabase SQL Editor, lalu coba lagi.', 'error');
+        } else {
+            showToast(`Logo gagal disimpan: ${message}`, 'error');
+        }
+        return false;
+    }
+}
+
+async function handleJurnalBrandLogoUpload(input) {
+    if (currentRole !== 'admin') return;
+    const file = input?.files?.[0];
+    if (!file) return;
+    if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
+        showToast('Pilih file gambar PNG, JPG, atau WebP.', 'error');
+        input.value = '';
+        return;
+    }
+    if (file.size > 8 * 1024 * 1024) {
+        showToast('Ukuran gambar maksimal 8 MB.', 'error');
+        input.value = '';
+        return;
+    }
+    try {
+        const bitmap = await createImageBitmap(file);
+        const maxSize = 512;
+        const ratio = Math.min(1, maxSize / Math.max(bitmap.width, bitmap.height));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(bitmap.width * ratio));
+        canvas.height = Math.max(1, Math.round(bitmap.height * ratio));
+        const context = canvas.getContext('2d');
+        if (!context) throw new Error('Browser tidak dapat memproses gambar.');
+        context.clearRect(0, 0, canvas.width, canvas.height);
+        context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+        bitmap.close?.();
+        let resizedLogo = '';
+        for (const quality of [0.86, 0.74, 0.62, 0.5]) {
+            resizedLogo = canvas.toDataURL('image/webp', quality);
+            if (resizedLogo.length <= 180000) break;
+        }
+        if (resizedLogo.length > 180000) throw new Error('Gambar tetap terlalu besar setelah diperkecil. Coba file logo yang lebih sederhana.');
+        await persistJurnalBrandLogo(resizedLogo);
+    } catch (error) {
+        showToast(`Logo gagal diproses: ${String(error?.message || error)}`, 'error');
+    } finally {
+        input.value = '';
+    }
+}
+
+async function removeJurnalBrandLogo() {
+    if (currentRole !== 'admin') return;
+    if (!appSettings.brandLogoDataUrl) return;
+    const confirmed = await showInAppDialog({
+        title: 'Hapus Logo?',
+        message: 'Logo akan dihapus dari kop laporan dan seluruh tampilan logo aplikasi.',
+        confirmText: 'Hapus Logo',
+        cancelText: 'Batal'
+    });
+    if (confirmed) await persistJurnalBrandLogo('');
+}
+
+function printJurnalMonthlyReport() {
+    if (currentRole === 'viewer') return;
+    const data = getJurnalReportData();
+    const officers = { chair: '', treasurer: '', deputyTreasurer: '', secretary: '', deputySecretary: '', ...(appSettings.jurnalReportSignatories || {}) };
+    const printLogo = appSettings.brandLogoDataUrl
+        ? `<img class="logo" style="width:58px;height:58px;object-fit:contain;border-radius:50%;background:#fff;padding:2px" src="${escapeHtml(appSettings.brandLogoDataUrl)}" alt="Logo PRM Bandar Malela">`
+        : `<svg class="logo" viewBox="0 0 64 64" aria-label="Logo InfaqMU"><circle cx="32" cy="32" r="29" fill="#064e3b" stroke="#10b981" stroke-width="3"/><circle cx="32" cy="32" r="23" fill="none" stroke="#fbbf24" stroke-width="1.5"/><text x="32" y="36" text-anchor="middle" fill="white" font-family="Arial,sans-serif" font-size="15" font-weight="800">MU</text></svg>`;
+    const rowsHtml = rows => rows.length ? rows.map((item, index) => `<tr><td>${index + 1}.</td><td>${escapeHtml(item.category)}</td><td class="amount detail-amount">Rp ${formatIndoDots(item.amount)}</td><td class="total-column"></td></tr>`).join('') : '<tr><td colspan="4" class="empty">Tidak ada transaksi pada periode ini.</td></tr>';
+    const printWindow = window.open('', '_blank');
+    if (!printWindow) { showToast('Jendela cetak diblokir browser. Izinkan pop-up untuk mencetak laporan.', 'error'); return; }
+    printWindow.document.open();
+    printWindow.document.write(`<!doctype html><html lang="id"><head><meta charset="utf-8"><title>Laporan Kas ${data.periodLabel}</title><style>
+        @page{size:A4 portrait;margin:16mm}*{box-sizing:border-box}body{font:11px Arial,sans-serif;color:#111827}.toolbar{margin-bottom:14px}header{display:flex;align-items:center;gap:14px;border-bottom:2px solid #111827;padding-bottom:10px}.logo{width:58px;height:58px;flex:none}.heading{flex:1;text-align:center}.org{font-weight:bold;font-size:11px;letter-spacing:2px;color:#047857}h1{font: bold 22px Georgia,serif;margin:5px 0 2px}header p{margin:0;color:#475569}h2{text-align:center;font-size:13px;margin:20px 0;text-transform:uppercase}.line{display:flex;justify-content:space-between;gap:12px;border-bottom:1px solid #cbd5e1;padding:7px 0;font-weight:bold}.equation{justify-content:flex-start}.section{margin:16px 0}h3{font-size:11px;text-transform:uppercase;border-bottom:1px solid #111827;padding-bottom:4px;margin:0}table{width:100%;border-collapse:collapse}td{padding:5px 2px;vertical-align:top;border-bottom:1px solid #e2e8f0}td:first-child{width:24px}td.amount{text-align:right;white-space:nowrap;font-weight:bold;width:100px}td.total-column{width:110px}small{display:block;color:#64748b;margin:2px 0 0 0}.empty{color:#64748b;font-style:italic}.total{display:flex;justify-content:space-between;border-top:1px solid #111827;padding-top:7px;font-weight:bold}.summary{border-top:2px solid #111827;padding-top:9px;margin-top:18px;font-weight:bold}.final{font-size:14px;border-top:1px solid #94a3b8;padding-top:8px;margin-top:8px}.signatures{display:grid;grid-template-columns:1fr 1fr;gap:40px;text-align:center;margin-top:38px}.signatures p{margin:0 0 4px}.space{height:72px}.signline{padding-top:5px}@media print{.toolbar{display:none}}
+        </style></head><body><div class="toolbar"><button onclick="window.print()">Cetak / Simpan sebagai PDF</button></div><header>${printLogo}<div class="heading"><div class="org">PIMPINAN RANTING MUHAMMADIYAH</div><h1>BANDAR MALELA</h1><p>Laporan Kas Ranting</p></div></header><h2>Laporan Kas Periode ${data.periodLabel}</h2><div class="line"><span>Saldo kas awal periode</span><span>Rp ${formatIndoDots(data.opening)}</span></div><section class="section"><h3>Pemasukan kas periode ${data.periodLabel}</h3><table>${rowsHtml(data.incomeCategories)}</table><div class="total"><span>Total pemasukan</span><span>Rp ${formatIndoDots(data.income)}</span></div></section><section class="section"><h3>Pengeluaran periode ${data.periodLabel}</h3><table>${rowsHtml(data.expenseCategories)}</table><div class="total"><span>Total pengeluaran</span><span>Rp ${formatIndoDots(data.expense)}</span></div></section><div class="summary"><div class="line equation"><span>Saldo awal + pemasukan − pengeluaran</span><span>(Rp ${formatIndoDots(data.opening)} + Rp ${formatIndoDots(data.income)} − Rp ${formatIndoDots(data.expense)})</span></div><div class="line final"><span>TOTAL SALDO AKHIR SAAT INI</span><span>Rp ${formatIndoDots(data.closing)}</span></div></div><div class="signatures"><div><p>Mengetahui,</p><p><b>Ketua Ranting</b></p><div class="space"></div><div class="signline">${escapeHtml(officers.chair || '................................')}</div></div><div><p>Bandar Malela, ........................</p><p><b>Bendahara</b></p><div class="space"></div><div class="signline">${escapeHtml(officers.treasurer || '................................')}</div></div></div></body></html>`);
+    printWindow.document.close();
+    printWindow.focus();
     printWindow.setTimeout(() => printWindow.print(), 250);
 }
 

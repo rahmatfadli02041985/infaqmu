@@ -30,9 +30,10 @@
         <div id="login-classic-card" class="w-full max-w-[400px] bg-white rounded-[32px] shadow-2xl overflow-hidden border border-slate-200/80">
             <div class="bg-gradient-to-br from-slate-950 via-emerald-950 to-slate-900 px-6 pt-8 pb-7 text-center text-white relative overflow-hidden">
                 <div class="absolute -top-12 -right-12 w-36 h-36 rounded-full bg-emerald-500/10 pointer-events-none"></div>
-                <div class="w-20 h-20 rounded-full story-ring-ig mx-auto mb-3.5 shadow-lg">
+                <div class="w-20 h-20 rounded-full story-ring-ig mx-auto mb-3.5 shadow-lg overflow-hidden">
                     <div class="w-full h-full rounded-full bg-slate-950 flex items-center justify-center">
-                        <svg class="w-9 h-9 text-emerald-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <img id="login-classic-brand-logo" alt="Logo aplikasi" class="hidden h-full w-full rounded-full bg-white p-1 object-contain">
+                        <svg id="login-classic-brand-fallback" class="w-9 h-9 text-emerald-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                             <path d="M12 2L4 7v13h16V7l-8-5z"/>
                             <path d="M9 21v-6a3 3 0 0 1 6 0v6"/>
                         </svg>
@@ -115,7 +116,8 @@
 
                 <div class="flex flex-1 flex-col justify-center py-7">
                     <div class="login-beyond-brand-mark mb-5" aria-label="InfaqMU">
-                        <svg viewBox="0 0 300 360" role="img" aria-hidden="true">
+                        <img id="login-beyond-brand-logo" alt="Logo aplikasi" class="hidden h-auto max-h-[240px] w-full object-contain">
+                        <svg id="login-beyond-brand-fallback" viewBox="0 0 300 360" role="img" aria-hidden="true">
                             <defs><linearGradient id="login-beyond-gradient" x1="0" y1="0" x2="0.9" y2="1"><stop offset="0" stop-color="#ffbd32"/><stop offset="0.48" stop-color="#71d5a0"/><stop offset="1" stop-color="#00b9b0"/></linearGradient></defs>
                             <circle cx="52" cy="112" r="29" fill="url(#login-beyond-gradient)"/>
                             <path d="M8 160h88v166a18 18 0 0 1-18 18H26a18 18 0 0 1-18-18z" fill="url(#login-beyond-gradient)"/>
@@ -174,8 +176,8 @@
                 <div class="space-y-4">
                     <!-- Brand & Logo -->
                     <div class="flex items-center gap-2.5 px-2 py-1">
-                        <div class="w-10 h-10 rounded-2xl bg-gradient-to-tr from-emerald-500 to-teal-400 text-slate-950 flex items-center justify-center font-display font-black text-sm shadow-md shadow-emerald-500/30">
-                            MU
+                        <div id="sidebar-brand-mark" class="w-10 h-10 rounded-2xl bg-gradient-to-tr from-emerald-500 to-teal-400 text-slate-950 flex items-center justify-center font-display font-black text-sm shadow-md shadow-emerald-500/30 overflow-hidden">
+                            <span id="sidebar-brand-fallback">MU</span><img id="sidebar-brand-logo" alt="Logo aplikasi" class="hidden h-full w-full rounded-2xl bg-white p-0.5 object-contain">
                         </div>
                         <div class="min-w-0">
                             <h1 class="font-display font-extrabold text-base text-white leading-tight tracking-tight flex items-center gap-1">
@@ -228,6 +230,16 @@
                                 <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/>
                             </svg>
                             <span class="truncate">Jurnal Kas Ranting</span>
+                        </button>
+
+                        <button type="button"
+                            id="sidebar-nav-btn-jurnal-report"
+                            onclick="switchMainView('jurnal-report')"
+                            class="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-2xl text-xs sm:text-sm font-semibold text-emerald-100/80 hover:bg-white/10 hover:text-white transition-all">
+                            <svg class="sidebar-icon w-5 h-5 text-emerald-300/70 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M7 3h8l5 5v13H7a2 2 0 01-2-2V5a2 2 0 012-2zm8 0v5h5M9 13h6M9 17h6"/>
+                            </svg>
+                            <span class="truncate">Laporan Kas</span>
                         </button>
 
                         <button type="button"
@@ -310,8 +322,8 @@
                 <div class="pt-3 border-t border-white/10">
                     <div class="flex items-center justify-between p-2.5 rounded-2xl bg-white/5 border border-white/10">
                         <div class="flex items-center gap-2.5 min-w-0">
-                            <div class="w-8 h-8 rounded-full bg-emerald-500 text-slate-950 font-black text-xs flex items-center justify-center shrink-0">
-                                IM
+                            <div class="relative w-8 h-8 rounded-full bg-emerald-500 text-slate-950 font-black text-xs flex items-center justify-center shrink-0 overflow-hidden">
+                                <span id="sidebar-profile-logo-fallback">IM</span><img id="sidebar-profile-logo" alt="Logo aplikasi" class="hidden absolute inset-0 h-full w-full rounded-full bg-white p-0.5 object-contain">
                             </div>
                             <div class="min-w-0">
                                 <div class="text-[11px] font-bold text-white truncate">InfaqMU Peduli</div>
@@ -372,9 +384,9 @@
         <section id="profile-overview-section" class="px-4 pt-4 pb-3">
             <div class="flex items-center gap-4">
                 <button type="button" onclick="openStoryViewer(0)" class="w-20 h-20 rounded-full story-ring-ig shrink-0 active:scale-95 transition-transform">
-                    <div class="w-full h-full rounded-full bg-emerald-950 text-white flex flex-col items-center justify-center border-2 border-white">
-                        <span class="font-display font-extrabold text-xs tracking-wider text-emerald-300">INFAQ</span>
-                        <span class="font-display font-extrabold text-sm leading-none">MU</span>
+                    <div id="profile-brand-mark" class="relative w-full h-full rounded-full bg-emerald-950 text-white flex flex-col items-center justify-center border-2 border-white overflow-hidden">
+                        <span id="profile-brand-fallback" class="flex flex-col items-center"><span class="font-display font-extrabold text-xs tracking-wider text-emerald-300">INFAQ</span><span class="font-display font-extrabold text-sm leading-none">MU</span></span>
+                        <img id="profile-brand-logo" alt="Logo aplikasi" class="hidden absolute inset-0 h-full w-full rounded-full bg-white p-1 object-contain">
                     </div>
                 </button>
 
@@ -749,6 +761,7 @@
 
         <!-- KONTEN UTAMA 4: JURNAL BUKU KAS (KAS MASUK, KELUAR, SALDO) -->
         <section id="jurnal-view" class="hidden p-4 space-y-4 pb-28"></section>
+        <section id="jurnal-report-view" class="hidden p-4 space-y-4 pb-28"></section>
         </div>
 
         <!-- 3. RIGHT WIDGET PANEL (REKOMENDASI & INFO ALA TIKTOK DESKTOP) -->
@@ -825,7 +838,7 @@
     </div>
 
     <!-- BOTTOM NAVIGATION BAR (KHUSUS MOBILE / HANDPHONE) -->
-    <nav class="fixed bottom-3 left-1/2 -translate-x-1/2 z-30 bg-slate-950/95 backdrop-blur-md text-white px-3 py-2 rounded-full shadow-2xl border border-white/10 flex items-center gap-1.5 no-print lg:hidden">
+    <nav class="fixed bottom-3 left-1/2 -translate-x-1/2 z-30 max-w-[calc(100vw-1rem)] overflow-x-auto no-scrollbar bg-slate-950/95 backdrop-blur-md text-white px-3 py-2 rounded-full shadow-2xl border border-white/10 flex items-center gap-1.5 no-print lg:hidden">
         <button type="button" onclick="switchMainView('feed')" id="nav-btn-feed" class="flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-white/15 text-emerald-400 font-bold text-xs transition-all">
             <span>Beranda</span>
         </button>
@@ -840,6 +853,10 @@
 
         <button type="button" id="nav-btn-jurnal" onclick="switchMainView('jurnal')" class="flex items-center gap-1.5 px-3.5 py-2 rounded-full text-slate-400 hover:text-white font-semibold text-xs transition-all">
             <span>Jurnal Kas Ranting</span>
+        </button>
+
+        <button type="button" id="nav-btn-jurnal-report" onclick="switchMainView('jurnal-report')" class="hidden items-center gap-1.5 px-3.5 py-2 rounded-full text-slate-400 hover:text-white font-semibold text-xs transition-all">
+            <span>Laporan Kas</span>
         </button>
 
         <button type="button" onclick="switchMainView('stats')" id="nav-btn-stats" class="flex items-center gap-1.5 px-3.5 py-2 rounded-full text-slate-400 hover:text-white font-semibold text-xs transition-all">
@@ -860,7 +877,7 @@
 
             <div class="flex items-center justify-between mb-6">
                 <div class="flex items-center gap-2">
-                    <div class="w-8 h-8 rounded-full bg-emerald-500 text-slate-950 font-display font-extrabold text-xs flex items-center justify-center">MU</div>
+                    <div class="relative w-8 h-8 overflow-hidden rounded-full bg-emerald-500 text-slate-950 font-display font-extrabold text-xs flex items-center justify-center"><span id="story-brand-fallback">MU</span><img id="story-brand-logo" alt="Logo aplikasi" class="hidden absolute inset-0 h-full w-full rounded-full bg-white p-0.5 object-contain"></div>
                     <div>
                         <div id="story-viewer-title" class="text-xs font-bold">Saldo Kas Akhir</div>
                         <div id="story-viewer-subtitle" class="text-[10px] text-emerald-300">Audit Transparansi</div>
@@ -1195,10 +1212,10 @@
 
     <!-- SKRIP APLIKASI TERMODULARISASI -->
     <script src="js/config.js?v=20261127d"></script>
-    <script src="js/ledger.js?v=20261218a"></script>
+    <script src="js/ledger.js?v=20261218b"></script>
     <script src="js/wa-report.js?v=20261211b"></script>
     <script src="js/takziah.js?v=20261218a"></script>
-    <script src="js/jurnal.js?v=20261218d"></script>
-    <script src="js/app.js?v=20261211c"></script>
+    <script src="js/jurnal.js?v=20261218h"></script>
+    <script src="js/app.js?v=20261218c"></script>
 </body>
 </html>

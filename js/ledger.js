@@ -275,6 +275,8 @@ async function syncInitialData(showNotification = false) {
 
         if (settingsResult.status === 'fulfilled' && Array.isArray(settingsResult.value) && settingsResult.value.length > 0) {
             const s = settingsResult.value[0];
+            jurnalReportSignatoriesColumnAvailable = Object.prototype.hasOwnProperty.call(s, 'jurnal_report_signatories');
+            brandLogoColumnAvailable = Object.prototype.hasOwnProperty.call(s, 'brand_logo_data_url');
             appSettings = {
                 ...appSettings,
                 orgName: s.org_name || appSettings.orgName,
@@ -283,7 +285,12 @@ async function syncInitialData(showNotification = false) {
                 viewerPin: String(s.visitor_pin || appSettings.viewerPin),
                 memberPin: String(s.member_pin || appSettings.memberPin),
                 adminPin: String(s.admin_pin || appSettings.adminPin),
-                loginLayout: s.login_layout === 'beyond' ? 'beyond' : (s.login_layout === 'classic' ? 'classic' : appSettings.loginLayout)
+                loginLayout: s.login_layout === 'beyond' ? 'beyond' : (s.login_layout === 'classic' ? 'classic' : appSettings.loginLayout),
+                brandLogoDataUrl: typeof s.brand_logo_data_url === 'string' ? s.brand_logo_data_url : appSettings.brandLogoDataUrl,
+                jurnalReportSignatories: {
+                    ...appSettings.jurnalReportSignatories,
+                    ...(s.jurnal_report_signatories && typeof s.jurnal_report_signatories === 'object' ? s.jurnal_report_signatories : {})
+                }
             };
             if (s.show_feed_for_viewer != null) appSettings.showFeedForViewer = Boolean(s.show_feed_for_viewer);
             if (typeof applySettingsToUI === 'function') applySettingsToUI();
@@ -314,15 +321,19 @@ async function syncInitialData(showNotification = false) {
                 jurnalKasState = s.jurnal_kas_data;
                 if (typeof saveJurnalKasState === 'function') saveJurnalKasState(true);
                 if (typeof renumberJurnalTransactionsByDate === 'function') renumberJurnalTransactionsByDate();
-                if (currentMainView === 'jurnal') renderJurnalView();
             }
             if (currentMainView === 'takziah') renderTakziahView();
             if (Array.isArray(s.jurnal_kas_categories)) {
                 jurnalKasCategories = s.jurnal_kas_categories.filter(category => typeof category === 'string' && category.trim());
                 if (typeof saveJurnalCategoryState === 'function') saveJurnalCategoryState(true);
                 if (typeof refreshNewJurnalCategorySelect === 'function') refreshNewJurnalCategorySelect();
-                if (currentMainView === 'jurnal') renderJurnalView();
             }
+            if (typeof migrateLegacyJurnalCategoryName === 'function' && migrateLegacyJurnalCategoryName()) {
+                saveJurnalKasState();
+                saveJurnalCategoryState();
+            }
+            if (currentMainView === 'jurnal') renderJurnalView();
+            if (currentMainView === 'jurnal-report' && typeof renderJurnalReportView === 'function') renderJurnalReportView();
         }
 
         if (txResult.status === 'fulfilled' && Array.isArray(txResult.value)) {

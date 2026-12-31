@@ -17,12 +17,22 @@ let appSettings = {
     memberPin: '334455',
     adminPin: '999999',
     showFeedForViewer: false,
-    loginLayout: 'classic'
+    loginLayout: 'classic',
+    brandLogoDataUrl: '',
+    jurnalReportSignatories: {
+        chair: '',
+        treasurer: '',
+        deputyTreasurer: '',
+        secretary: '',
+        deputySecretary: ''
+    }
 };
 
 let transactions = [];
 let waReportsStore = {};
 let suggestionItems = [];
+let jurnalReportSignatoriesColumnAvailable = false;
+let brandLogoColumnAvailable = false;
 let suggestionsHintShown = false;
 let likedTxIds = new Set();
 let currentRole = null;
@@ -534,6 +544,27 @@ function escapeHtml(str) {
         .replace(/'/g, '&#039;');
 }
 
+function applyBrandLogoToApp() {
+    const logo = String(appSettings.brandLogoDataUrl || '').trim();
+    const pairs = [
+        ['login-classic-brand-logo', 'login-classic-brand-fallback'],
+        ['login-beyond-brand-logo', 'login-beyond-brand-fallback'],
+        ['sidebar-brand-logo', 'sidebar-brand-fallback'],
+        ['sidebar-profile-logo', 'sidebar-profile-logo-fallback'],
+        ['profile-brand-logo', 'profile-brand-fallback'],
+        ['story-brand-logo', 'story-brand-fallback']
+    ];
+    pairs.forEach(([imageId, fallbackId]) => {
+        const image = document.getElementById(imageId);
+        const fallback = document.getElementById(fallbackId);
+        if (image) {
+            if (logo) image.src = logo;
+            image.classList.toggle('hidden', !logo);
+        }
+        fallback?.classList.toggle('hidden', Boolean(logo));
+    });
+}
+
 // --- GERBANG PIN 6 DIGIT ---
 function applySettingsToUI() {
     const cleanHandle = appSettings.orgHandle.replace(/^@/, '');
@@ -556,6 +587,7 @@ function applySettingsToUI() {
     const beyondOrgHandle = document.getElementById('beyond-org-handle');
     if (beyondOrgName) beyondOrgName.textContent = appSettings.orgName;
     if (beyondOrgHandle) beyondOrgHandle.textContent = '@infaqmu peduli • PRM Bandar Malela';
+    applyBrandLogoToApp();
     mountBeyondPinInputs();
     // Beranda selalu tersedia untuk Admin, Anggota, dan User.
     if (currentRole) {
@@ -576,6 +608,13 @@ function applySettingsToUI() {
         if (navJurnalBtn) {
             navJurnalBtn.classList.toggle('hidden', currentRole === 'viewer');
             navJurnalBtn.classList.toggle('flex', currentRole !== 'viewer');
+        }
+        const sidebarReportBtn = document.getElementById('sidebar-nav-btn-jurnal-report');
+        if (sidebarReportBtn) sidebarReportBtn.classList.toggle('hidden', currentRole === 'viewer');
+        const navReportBtn = document.getElementById('nav-btn-jurnal-report');
+        if (navReportBtn) {
+            navReportBtn.classList.toggle('hidden', currentRole === 'viewer');
+            navReportBtn.classList.toggle('flex', currentRole !== 'viewer');
         }
     }
 }
@@ -827,6 +866,13 @@ function grantAccess(role, options = {}) {
     }
     const sidebarJurnalBtn = document.getElementById('sidebar-nav-btn-jurnal');
     if (sidebarJurnalBtn) sidebarJurnalBtn.classList.toggle('hidden', role === 'viewer');
+    const navJurnalReportBtn = document.getElementById('nav-btn-jurnal-report');
+    if (navJurnalReportBtn) {
+        navJurnalReportBtn.classList.toggle('hidden', role === 'viewer');
+        navJurnalReportBtn.classList.toggle('flex', role !== 'viewer');
+    }
+    const sidebarJurnalReportBtn = document.getElementById('sidebar-nav-btn-jurnal-report');
+    if (sidebarJurnalReportBtn) sidebarJurnalReportBtn.classList.toggle('hidden', role === 'viewer');
 
     // Highlight Story Laporan InfaqMu: tampil untuk Admin dan Jamaah
     const storyWaBtn = document.getElementById('story-highlight-wa');
@@ -883,8 +929,8 @@ function grantAccess(role, options = {}) {
     if (options.restoreSession) {
         try {
             const savedView = sessionStorage.getItem(APP_SESSION_VIEW_KEY);
-            const validViews = ['feed', 'wa', 'jurnal', 'takziah', 'stats'];
-            if (validViews.includes(savedView) && (savedView !== 'feed' || isAdmin || role === 'anggota' || role === 'viewer' || appSettings.showFeedForViewer === true) && (savedView !== 'jurnal' || role !== 'viewer')) {
+            const validViews = ['feed', 'wa', 'jurnal', 'jurnal-report', 'takziah', 'stats'];
+            if (validViews.includes(savedView) && (savedView !== 'feed' || isAdmin || role === 'anggota' || role === 'viewer' || appSettings.showFeedForViewer === true) && (!['jurnal', 'jurnal-report'].includes(savedView) || role !== 'viewer')) {
                 targetView = savedView;
             }
         } catch (e) {}
@@ -947,7 +993,7 @@ function clearSearch() {
 }
 
 function switchMainView(view) {
-    if (view === 'jurnal' && currentRole === 'viewer') {
+    if (['jurnal', 'jurnal-report'].includes(view) && currentRole === 'viewer') {
         showToast('Menu Jurnal Kas Ranting hanya tersedia untuk Anggota dan Admin.', 'info');
         return;
     }
@@ -982,6 +1028,8 @@ function switchMainView(view) {
     if (navWaEl) navWaEl.className = view === 'wa' ? activeCls : inactiveCls;
     const navJurnalEl = document.getElementById('nav-btn-jurnal');
     if (navJurnalEl) navJurnalEl.className = currentRole === 'viewer' ? 'hidden' : (view === 'jurnal' ? activeCls : inactiveCls);
+    const navJurnalReportEl = document.getElementById('nav-btn-jurnal-report');
+    if (navJurnalReportEl) navJurnalReportEl.className = currentRole === 'viewer' ? 'hidden' : (view === 'jurnal-report' ? activeCls : inactiveCls);
     const navTakziahEl = document.getElementById('nav-btn-takziah');
     if (navTakziahEl) navTakziahEl.className = view === 'takziah' ? activeCls : inactiveCls;
 
@@ -1013,6 +1061,7 @@ function updateSidebarNavActive(view) {
         { id: 'sidebar-nav-btn-feed', view: 'feed' },
         { id: 'sidebar-nav-btn-wa', view: 'wa' },
         { id: 'sidebar-nav-btn-jurnal', view: 'jurnal' },
+        { id: 'sidebar-nav-btn-jurnal-report', view: 'jurnal-report' },
         { id: 'sidebar-nav-btn-takziah', view: 'takziah' },
         { id: 'sidebar-nav-btn-stats', view: 'stats' }
     ];
@@ -1020,7 +1069,7 @@ function updateSidebarNavActive(view) {
     items.forEach(item => {
         const btn = document.getElementById(item.id);
         if (!btn) return;
-        const isRestricted = item.view === 'jurnal' && currentRole === 'viewer';
+        const isRestricted = ['jurnal', 'jurnal-report'].includes(item.view) && currentRole === 'viewer';
         btn.classList.toggle('hidden', isRestricted);
         if (isRestricted) return;
         const isActive = item.view === view;
@@ -1041,7 +1090,7 @@ function updateSidebarNavActive(view) {
     // Sesuaikan lebar konten tengah agar tampilan tabel jurnal/takziah lega di desktop
     const centerCol = document.getElementById('main-content-column');
     if (centerCol) {
-        if (view === 'jurnal' || view === 'takziah') {
+        if (view === 'jurnal' || view === 'jurnal-report' || view === 'takziah') {
             centerCol.classList.remove('lg:max-w-[620px]');
             centerCol.classList.add('lg:max-w-[880px]');
         } else {
@@ -1092,7 +1141,7 @@ function refreshDashboard() {
         periodFilterSection.classList.toggle('hidden', currentMainView !== 'stats');
     }
 
-    const hideProfileOverview = ['jurnal', 'takziah'].includes(currentMainView);
+    const hideProfileOverview = ['jurnal', 'jurnal-report', 'takziah'].includes(currentMainView);
     document.getElementById('profile-overview-section')?.classList.toggle('hidden', hideProfileOverview);
     document.getElementById('story-highlights-section')?.classList.toggle('hidden', hideProfileOverview);
 
@@ -1105,11 +1154,19 @@ function refreshDashboard() {
     if (takziahViewEl) takziahViewEl.classList.add('hidden');
     const jurnalViewEl = document.getElementById('jurnal-view');
     if (jurnalViewEl) jurnalViewEl.classList.add('hidden');
+    const jurnalReportViewEl = document.getElementById('jurnal-report-view');
+    if (jurnalReportViewEl) jurnalReportViewEl.classList.add('hidden');
     document.getElementById('empty-state').classList.add('hidden');
 
     if (currentMainView === 'jurnal') {
         if (jurnalViewEl) jurnalViewEl.classList.remove('hidden');
         if (typeof renderJurnalView === 'function') renderJurnalView();
+        return;
+    }
+
+    if (currentMainView === 'jurnal-report') {
+        if (jurnalReportViewEl) jurnalReportViewEl.classList.remove('hidden');
+        if (typeof renderJurnalReportView === 'function') renderJurnalReportView();
         return;
     }
 
@@ -1232,7 +1289,7 @@ function renderInstagramFeed(list) {
                 <div class="flex items-center justify-between mb-2.5">
                     <div class="flex items-center gap-2.5">
                         <div class="w-9 h-9 rounded-full story-ring-ig">
-                            <div class="w-full h-full rounded-full bg-slate-900 text-emerald-300 font-display font-extrabold text-[10px] flex items-center justify-center border border-white">MU</div>
+                            <div class="w-full h-full overflow-hidden rounded-full bg-slate-900 text-emerald-300 font-display font-extrabold text-[10px] flex items-center justify-center border border-white">${appSettings.brandLogoDataUrl ? `<img src="${escapeHtml(appSettings.brandLogoDataUrl)}" alt="Logo aplikasi" class="h-full w-full rounded-full bg-white p-0.5 object-contain">` : 'MU'}</div>
                         </div>
                         <div>
                             <div class="text-xs font-bold text-slate-900">${escapeHtml(handle)}</div>
@@ -1986,7 +2043,9 @@ async function handleSaveSecuritySettings(e) {
         memberPin: newMemberPin,
         adminPin: newAdminPin,
         showFeedForViewer: document.getElementById('set-show-feed-viewer') ? document.getElementById('set-show-feed-viewer').checked : false,
-        loginLayout: document.getElementById('set-login-layout')?.value === 'beyond' ? 'beyond' : 'classic'
+        loginLayout: document.getElementById('set-login-layout')?.value === 'beyond' ? 'beyond' : 'classic',
+        brandLogoDataUrl: appSettings.brandLogoDataUrl || '',
+        jurnalReportSignatories: { ...appSettings.jurnalReportSignatories }
     };
 
     try {
@@ -2003,6 +2062,8 @@ async function handleSaveSecuritySettings(e) {
                 admin_pin: newSettings.adminPin,
                 show_feed_for_viewer: newSettings.showFeedForViewer,
                 login_layout: newSettings.loginLayout,
+                ...(jurnalReportSignatoriesColumnAvailable ? { jurnal_report_signatories: newSettings.jurnalReportSignatories } : {}),
+                ...(brandLogoColumnAvailable ? { brand_logo_data_url: newSettings.brandLogoDataUrl || '' } : {}),
                 wa_reports_data: waReportsStore,
                 takziah_data: takziahState,
                 jurnal_kas_data: jurnalKasState,
@@ -2047,6 +2108,25 @@ function backupDatabaseToLocalDrive(format = 'json') {
     const dateFormatted = new Date().toLocaleDateString('id-ID', { year: 'numeric', month: '2-digit', day: '2-digit' }).replace(/\//g, '-');
 
     if (format === 'sql') {
+        const optionalSettingColumns = [];
+        const optionalSettingValues = [];
+        const optionalSettingUpdates = [];
+        if (jurnalReportSignatoriesColumnAvailable) {
+            optionalSettingColumns.push('jurnal_report_signatories');
+            optionalSettingValues.push(`${escapeSql(JSON.stringify(appSettings.jurnalReportSignatories || {}))}::jsonb`);
+            optionalSettingUpdates.push('    jurnal_report_signatories = EXCLUDED.jurnal_report_signatories,');
+        }
+        if (brandLogoColumnAvailable) {
+            optionalSettingColumns.push('brand_logo_data_url');
+            optionalSettingValues.push(escapeSql(appSettings.brandLogoDataUrl || ''));
+            optionalSettingUpdates.push('    brand_logo_data_url = EXCLUDED.brand_logo_data_url,');
+        }
+        const settingsColumns = ['id', 'org_name', 'org_handle', 'org_bio', 'visitor_pin', 'member_pin', 'admin_pin', 'login_layout', ...optionalSettingColumns, 'suggestions_data'];
+        const settingsValues = [
+            '1', escapeSql(appSettings.orgName), escapeSql(appSettings.orgHandle), escapeSql(appSettings.orgBio),
+            escapeSql(appSettings.viewerPin), escapeSql(appSettings.memberPin), escapeSql(appSettings.adminPin),
+            escapeSql(appSettings.loginLayout || 'classic'), ...optionalSettingValues, `${escapeSql(JSON.stringify(suggestionItems))}::jsonb`
+        ];
         const sqlLines = [
             `-- ==============================================================`,
             `-- CADANGAN DATABASE INFAQMU (SQL DUMP)`,
@@ -2055,8 +2135,8 @@ function backupDatabaseToLocalDrive(format = 'json') {
             `-- ==============================================================`,
             ``,
             `-- 1. Pengaturan Lembaga`,
-            `INSERT INTO public.infaq_settings (id, org_name, org_handle, org_bio, visitor_pin, member_pin, admin_pin, login_layout, suggestions_data)`,
-            `VALUES (1, ${escapeSql(appSettings.orgName)}, ${escapeSql(appSettings.orgHandle)}, ${escapeSql(appSettings.orgBio)}, ${escapeSql(appSettings.viewerPin)}, ${escapeSql(appSettings.memberPin)}, ${escapeSql(appSettings.adminPin)}, ${escapeSql(appSettings.loginLayout || 'classic')}, ${escapeSql(JSON.stringify(suggestionItems))}::jsonb)`,
+            `INSERT INTO public.infaq_settings (${settingsColumns.join(', ')})`,
+            `VALUES (${settingsValues.join(', ')})`,
             `ON CONFLICT (id) DO UPDATE SET`,
             `    org_name = EXCLUDED.org_name,`,
             `    org_handle = EXCLUDED.org_handle,`,
@@ -2065,6 +2145,7 @@ function backupDatabaseToLocalDrive(format = 'json') {
             `    member_pin = EXCLUDED.member_pin,`,
             `    admin_pin = EXCLUDED.admin_pin,`,
             `    login_layout = EXCLUDED.login_layout,`,
+            ...optionalSettingUpdates,
             `    suggestions_data = EXCLUDED.suggestions_data;`,
             ``,
             `-- 2. Transaksi Kas & Berita Kegiatan (${transactions.length} baris)`
@@ -2208,6 +2289,12 @@ async function replaceSupabaseDataFromBackup(backupData, settings) {
         jurnal_kas_data: backupData.jurnalKas,
         jurnal_kas_categories: backupData.jurnalKasCategories
     };
+    if (jurnalReportSignatoriesColumnAvailable) {
+        settingsRow.jurnal_report_signatories = settings.jurnalReportSignatories || appSettings.jurnalReportSignatories;
+    }
+    if (brandLogoColumnAvailable) {
+        settingsRow.brand_logo_data_url = settings.brandLogoDataUrl || appSettings.brandLogoDataUrl || '';
+    }
 
     let cloudChanged = false;
     try {
@@ -2336,7 +2423,12 @@ async function handleRestoreBackupFile(event) {
             viewerPin: String(data.settings.viewerPin || appSettings.viewerPin),
             memberPin: String(data.settings.memberPin || appSettings.memberPin),
             adminPin: String(data.settings.adminPin || appSettings.adminPin),
-            loginLayout: data.settings.loginLayout === 'beyond' ? 'beyond' : 'classic'
+            loginLayout: data.settings.loginLayout === 'beyond' ? 'beyond' : 'classic',
+            brandLogoDataUrl: typeof data.settings.brandLogoDataUrl === 'string' && (!data.settings.brandLogoDataUrl || data.settings.brandLogoDataUrl.startsWith('data:image/')) ? data.settings.brandLogoDataUrl : appSettings.brandLogoDataUrl,
+            jurnalReportSignatories: {
+                ...appSettings.jurnalReportSignatories,
+                ...(data.settings.jurnalReportSignatories && typeof data.settings.jurnalReportSignatories === 'object' ? data.settings.jurnalReportSignatories : {})
+            }
         };
         const restoredPins = [restoredSettings.viewerPin, restoredSettings.memberPin, restoredSettings.adminPin];
         if (!restoredPins.every(pin => /^\d{6}$/.test(pin)) || new Set(restoredPins).size !== 3) {
