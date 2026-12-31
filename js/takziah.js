@@ -629,6 +629,7 @@ function renderTakziahView() {
                 </div>
             ` : ''}
 
+            ${typeof renderTakziahReconciliationNotice === 'function' ? renderTakziahReconciliationNotice() : ''}
             <div class="space-y-1">
                 <div class="sticky z-40 flex items-center gap-1 bg-slate-100/95 p-1 rounded-lg border border-slate-300 shadow-sm backdrop-blur-md">
                     <button type="button" onclick="scrollTakziahHorizontalBy(-240)" class="w-6 h-6 flex items-center justify-center rounded bg-white hover:bg-slate-200 border border-slate-300 text-slate-600 font-bold text-[10px] shrink-0" title="Geser Kiri">◀</button>

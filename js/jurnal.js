@@ -2319,6 +2319,7 @@ function getJurnalDefaultFilter() {
 }
 
 let jurnalFilter = getJurnalDefaultFilter();
+let isJurnalManageMode = true;
 let jurnalFilterWasChanged = false;
 let jurnalExportCategory = 'all';
 
@@ -2500,6 +2501,229 @@ async function resetJurnalKasToDefault() {
 
 function isTakziahLinkedJurnalItem(item) {
     return String(item?.sourceKey || '').startsWith('takziah');
+}
+
+function getTakziahJournalReconciliation() {
+    const members = takziahState.members || [];
+    const events = takziahState.events || [];
+    const groups = [];
+    const covered = new Set();
+    const issues = [];
+    let expected = 0;
+    const cellKey = (memberId, eventId) => JSON.stringify([String(memberId), String(eventId)]);
+    members.forEach(member => events.forEach(event => {
+        expected += Math.max(0, Number(member.payments?.[event.id]) || 0);
+    }));
+    (takziahState.paymentTransactions || []).forEach(tx => {
+        const member = members.find(m => String(m.id) === String(tx.memberId));
+        const ids = Array.isArray(tx.eventIds) ? tx.eventIds : [];
+        const validIds = ids.filter(id => events.some(ev => String(ev.id) === String(id)) && Number(member?.payments?.[id]) > 0);
+        if (!member || !tx.id || !validIds.length || validIds.length !== ids.length ||
+            validIds.some(id => covered.has(cellKey(tx.memberId, id))) || new Set(validIds.map(String)).size !== validIds.length) {
+            issues.push('Ada transaksi pembayaran dengan anggota atau musibah yang tidak cocok.');
+            return;
+        }
+        validIds.forEach(id => covered.add(cellKey(member.id, id)));
+        groups.push({
+            sourceKey: `takziah-payment:${tx.id}`, member, eventIds: validIds,
+            date: tx.date, amount: validIds.reduce((sum, id) => sum + Number(member.payments[id]), 0), transaction: tx
+        });
+    });
+    members.forEach(member => events.forEach(event => {
+        const amount = Number(member.payments?.[event.id]) || 0;
+        if (amount > 0 && !covered.has(cellKey(member.id, event.id))) {
+            groups.push({ sourceKey: `takziah:${member.id}:${event.id}`, member, eventIds: [event.id], date: member.paymentDates?.[event.id], amount });
+        }
+    }));
+    const rows = (jurnalKasState || []).filter(item => isTakziahLinkedJurnalItem(item) ||
+        String(item.category || '').trim().toLowerCase() === 'iuran takziah');
+    const actual = rows.reduce((sum, item) => sum + (item.type === 'in' ? Number(item.in ?? item.amount) || 0 : 0), 0);
+    return { expected, actual, difference: expected - actual, groups, rows, issues };
+}
+
+function getTakziahReconciliationDetails(audit) {
+    const members = takziahState.members || [];
+    const events = takziahState.events || [];
+    const groupMembers = new Map(audit.groups.map(group => [group.sourceKey, group.member]));
+    const rowsByMember = new Map(members.map(member => [String(member.id), []]));
+    const unassigned = [];
+    const nameTokens = value => String(value || '').toLowerCase()
+        .replace(/\b(iuran|takziah|bpk|bapak|pak|ibu|bu|bp|almh|alm)\b/g, ' ')
+        .replace(/[^a-z\s]/g, ' ').trim().split(/\s+/).filter(Boolean)
+        .map(word => word.replace(/^dz/, 'z').replace(/z/g, 's').replace(/q/g, 'k'));
+    const matchesName = (description, name) => {
+        const words = nameTokens(description);
+        const target = nameTokens(name);
+        const wordMatches = (a, b) => a === b || (a.length <= 2 && b.startsWith(a));
+        return words.length > 0 && (
+            words.length <= target.length && words.every((word, index) => wordMatches(word, target[index])) ||
+            words.length > 1 && words.length <= target.length && words.every((word, index) => wordMatches(word, target[target.length - words.length + index]))
+        );
+    };
+    audit.rows.forEach(row => {
+        let member = groupMembers.get(row.sourceKey);
+        const key = String(row.sourceKey || '');
+        if (!member && key.startsWith('takziah:')) {
+            member = members.find(item => String(item.id) === key.split(':')[1]);
+        }
+        let estimated = false;
+        if (!member) {
+            const candidates = members.filter(item => matchesName(row.desc, item.name));
+            if (candidates.length === 1) {
+                member = candidates[0];
+                estimated = true;
+            }
+        }
+        const entry = { row, estimated };
+        if (member) rowsByMember.get(String(member.id))?.push(entry);
+        else unassigned.push(entry);
+    });
+    const details = members.map(member => {
+        const payments = events.filter(event => Number(member.payments?.[event.id]) > 0).map(event => {
+            const tx = (takziahState.paymentTransactions || []).find(item =>
+                String(item.memberId) === String(member.id) && (item.eventIds || []).map(String).includes(String(event.id)));
+            return { event: event.label, amount: Number(member.payments[event.id]), date: member.paymentDates?.[event.id] || tx?.date || '' };
+        });
+        const dateOrder = (a, b) => {
+            const left = normalizeTakziahPaymentDate(a);
+            const right = normalizeTakziahPaymentDate(b);
+            return (left || '9999').localeCompare(right || '9999');
+        };
+        payments.sort((a, b) => dateOrder(a.date, b.date));
+        const journal = rowsByMember.get(String(member.id)) || [];
+        journal.sort((a, b) => dateOrder(a.row.isoDate || a.row.date, b.row.isoDate || b.row.date));
+        const iuran = payments.reduce((sum, payment) => sum + payment.amount, 0);
+        const jurnal = journal.reduce((sum, entry) => sum + (entry.row.type === 'in' ? Number(entry.row.in ?? entry.row.amount) || 0 : 0), 0);
+        return { member, payments, journal, iuran, jurnal, difference: iuran - jurnal };
+    });
+    return { details, unassigned };
+}
+
+function renderTakziahReconciliationDetails(audit) {
+    const { details, unassigned } = getTakziahReconciliationDetails(audit);
+    const dateLabel = value => formatTakziahDateText(value) || 'Tanggal belum tercatat';
+    const journalTable = entries => entries.length ? `<div class="overflow-x-auto"><table class="w-full text-left text-[11px]">
+        <thead><tr><th class="p-1">Tanggal jurnal</th><th class="p-1">Keterangan</th><th class="p-1 text-right">Nominal</th></tr></thead>
+        <tbody>${entries.map(({ row, estimated }) => `<tr class="border-t border-current/15">
+            <td class="p-1 whitespace-nowrap">${escapeHtml(dateLabel(row.isoDate || row.date))}</td>
+            <td class="p-1">${escapeHtml(row.desc || '')}${estimated ? ' <span class="font-semibold">(perkiraan nama)</span>' : ''}</td>
+            <td class="p-1 text-right whitespace-nowrap">${formatRupiahCompactNoSpace(row.in ?? row.amount)}</td>
+        </tr>`).join('')}</tbody></table></div>` : '<p class="text-[11px]">Tidak ada jurnal yang teridentifikasi.</p>';
+    const differing = details.filter(item => item.difference !== 0);
+    return `<details class="mt-2 rounded-lg border border-current/20 bg-white/60 p-2">
+        <summary class="cursor-pointer font-bold">Lihat rincian tanggal transaksi</summary>
+        <p class="my-2 text-[11px]">Jurnal lama dapat dicocokkan dari nama secara perkiraan. Periksa keterangannya sebelum menyimpulkan selisih per anggota.</p>
+        ${differing.map(({ member, payments, journal, iuran, jurnal, difference }) => `<details class="my-1 rounded border border-current/20 p-2">
+            <summary class="cursor-pointer font-semibold">${escapeHtml(member.name)} · Iuran ${formatRupiahCompactNoSpace(iuran)} · Jurnal ${formatRupiahCompactNoSpace(jurnal)} · Selisih ${difference < 0 ? '−' : '+'}${formatRupiahCompactNoSpace(Math.abs(difference))}</summary>
+            <h4 class="mt-2 font-bold">Tabel Iuran Takziah</h4>
+            ${payments.length ? `<div class="overflow-x-auto"><table class="w-full text-left text-[11px]">
+                <thead><tr><th class="p-1">Tanggal pembayaran</th><th class="p-1">Musibah</th><th class="p-1 text-right">Nominal</th></tr></thead>
+                <tbody>${payments.map(payment => `<tr class="border-t border-current/15"><td class="p-1 whitespace-nowrap">${escapeHtml(dateLabel(payment.date))}</td>
+                    <td class="p-1">${escapeHtml(payment.event || '')}</td><td class="p-1 text-right whitespace-nowrap">${formatRupiahCompactNoSpace(payment.amount)}</td></tr>`).join('')}</tbody>
+            </table></div>` : '<p class="text-[11px]">Tidak ada pembayaran tercatat.</p>'}
+            <h4 class="mt-2 font-bold">Tabel Jurnal Kas Ranting</h4>${journalTable(journal)}
+        </details>`).join('') || '<p class="text-[11px]">Tidak ada selisih pada anggota yang teridentifikasi.</p>'}
+        ${unassigned.length ? `<h4 class="mt-2 font-bold">Jurnal yang belum dapat dicocokkan</h4>${journalTable(unassigned)}` : ''}
+    </details>`;
+}
+
+function renderTakziahReconciliationNotice() {
+    if (currentRole !== 'admin') return '';
+    if (typeof takziahState === 'undefined' || !Array.isArray(jurnalKasState)) return '';
+    const audit = getTakziahJournalReconciliation();
+    const mismatch = audit.difference !== 0 || audit.issues.length > 0;
+    return `<div class="no-print rounded-xl border ${mismatch ? 'border-amber-300 bg-amber-50 text-amber-950' : 'border-emerald-200 bg-emerald-50 text-emerald-900'} p-3 text-xs">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+            <strong>${mismatch ? 'Penerimaan Iuran Takziah belum sinkron' : 'Penerimaan Iuran Takziah sinkron'}</strong>
+            ${mismatch && currentRole === 'admin' ? '<button type="button" onclick="reconcileTakziahJournal()" class="rounded-lg bg-amber-700 px-3 py-1.5 font-bold text-white">Sinkronkan</button>' : ''}
+        </div>
+        <div class="mt-1">Tabel Iuran: ${formatRupiahCompactNoSpace(audit.expected)} · Jurnal Kas: ${formatRupiahCompactNoSpace(audit.actual)}</div>
+        ${mismatch ? `<div class="mt-1 font-semibold">Selisih: ${formatRupiahCompactNoSpace(Math.abs(audit.difference))}${audit.issues.length ? ' · Periksa data pembayaran yang tidak cocok.' : ''}</div>
+            ${currentRole === 'admin' && audit.rows.some(row => !isTakziahLinkedJurnalItem(row)) ? '<div class="mt-1">Sebagian jurnal lama belum memiliki tautan pembayaran. Sinkronisasi memerlukan kecocokan nama dan nominal yang unik.</div>' : ''}` : ''}
+        ${currentRole === 'admin' ? renderTakziahReconciliationDetails(audit) : ''}
+    </div>`;
+}
+
+async function reconcileTakziahJournal() {
+    if (currentRole !== 'admin') return;
+    if (typeof sharedStateSaveQueue !== 'undefined') await sharedStateSaveQueue;
+    const audit = getTakziahJournalReconciliation();
+    if (audit.issues.length) {
+        showToast('Sinkronisasi dihentikan. Periksa transaksi pembayaran yang tidak cocok terlebih dahulu.', 'error');
+        return;
+    }
+    const groupsByKey = new Map(audit.groups.map(group => [group.sourceKey, group]));
+    const matched = new Map();
+    const unlinked = [];
+    for (const row of audit.rows) {
+        if (!isTakziahLinkedJurnalItem(row)) {
+            unlinked.push(row);
+        } else if (groupsByKey.has(row.sourceKey)) {
+            if (matched.has(row.sourceKey)) {
+                showToast('Ada tautan jurnal ganda. Periksa transaksi tersebut sebelum sinkronisasi.', 'error');
+                return;
+            }
+            matched.set(row.sourceKey, row);
+        } else {
+            showToast('Ada tautan jurnal lama yang tidak ditemukan pada tabel iuran. Periksa tautan tersebut sebelum sinkronisasi.', 'error');
+            return;
+        }
+    }
+    // Jurnal lama tanpa tautan hanya dipasangkan jika nama dan nominal cocok secara unik.
+    for (const row of unlinked) {
+        const candidates = audit.groups.filter(group => !matched.has(group.sourceKey) &&
+            row.type === 'in' && Number(row.in ?? row.amount) === group.amount &&
+            String(row.desc || '').toLocaleLowerCase('id-ID').includes(String(group.member.name).trim().toLocaleLowerCase('id-ID')));
+        if (candidates.length !== 1) {
+            showToast('Ada jurnal lama yang belum dapat dicocokkan dengan pasti. Periksa nominal dan nama pada jurnal.', 'error');
+            return;
+        }
+        matched.set(candidates[0].sourceKey, row);
+    }
+    const ok = await showInAppDialog({
+        title: 'Sinkronkan Penerimaan Takziah',
+        message: 'Samakan jurnal penerimaan dengan pembayaran pada tabel Iuran Takziah? Transaksi jurnal yang tertaut akan diperbarui sesuai tabel iuran.',
+        confirmText: 'Sinkronkan', cancelText: 'Batal'
+    });
+    if (!ok) return;
+    const previousJournal = JSON.parse(JSON.stringify(jurnalKasState));
+    const previousTakziah = JSON.parse(JSON.stringify(takziahState));
+    try {
+        const affected = new Set(audit.rows);
+        const remaining = jurnalKasState.filter(row => !affected.has(row));
+        let nextNo = remaining.reduce((max, row) => Math.max(max, Number(row.no) || 0), 0);
+        audit.groups.forEach((group, index) => {
+            const old = matched.get(group.sourceKey);
+            const isoDate = normalizeTakziahPaymentDate(group.date) || getJurnalTransactionIsoDate(old);
+            const date = isoDate ? isoDate.split('-').reverse().join('/') : '';
+            remaining.push({
+                ...(old || { id: `jk-takziah-sync-${Date.now()}-${index}`, no: ++nextNo }),
+                sourceKey: group.sourceKey, isoDate, date,
+                desc: getTakziahJournalDescription(group.member, group.eventIds),
+                category: 'Iuran Takziah', type: 'in', in: group.amount, out: 0, amount: group.amount
+            });
+            if (group.transaction) group.transaction.amount = group.amount;
+        });
+        jurnalKasState = remaining;
+        renumberJurnalTransactionsByDate(true);
+        saveJurnalKasState(true);
+        saveTakziahState(true);
+        if (sbCredentials?.url && sbCredentials?.key) {
+            const saved = await saveSharedAppStatePatch({ jurnal_kas_data: jurnalKasState, takziah_data: takziahState });
+            if (!saved) throw new Error('Cloud tidak mengonfirmasi penyimpanan.');
+        }
+        if (currentMainView === 'takziah') renderTakziahView();
+        if (currentMainView === 'jurnal') renderJurnalView();
+        showToast('Penerimaan Iuran Takziah dan Jurnal Kas berhasil disinkronkan.', 'success');
+    } catch (error) {
+        jurnalKasState = previousJournal;
+        takziahState = previousTakziah;
+        saveJurnalKasState(true);
+        saveTakziahState(true);
+        if (currentMainView === 'takziah') renderTakziahView();
+        if (currentMainView === 'jurnal') renderJurnalView();
+        showToast(`Sinkronisasi gagal: ${error.message}`, 'error');
+    }
 }
 
 function getJurnalTransactionIsoDate(item) {
@@ -2809,6 +3033,12 @@ let jurnalScrollDownStartY = null;
 let isJurnalHeaderCompact = false;
 let jurnalScrollFrame = null;
 
+function toggleJurnalManageMode() {
+    if (currentRole !== 'admin') return;
+    isJurnalManageMode = !isJurnalManageMode;
+    renderJurnalView();
+}
+
 function toggleJurnalFilterCollapse() {
     isJurnalFilterCollapsed = !isJurnalFilterCollapsed;
     renderJurnalView();
@@ -2834,6 +3064,7 @@ function renderJurnalView() {
     loadJurnalKasState();
     renumberJurnalTransactionsByDate();
     const isAdmin = currentRole === 'admin';
+    const canManageRows = isAdmin && isJurnalManageMode;
 
     if (!jurnalFilterWasChanged) {
         const availableDates = jurnalKasState
@@ -2969,6 +3200,9 @@ function renderJurnalView() {
                         Reset Filter
                     </button>
                     ${isAdmin ? `
+                        <button type="button" onclick="toggleJurnalManageMode()" aria-pressed="${isJurnalManageMode}" class="px-2.5 py-1.5 rounded-xl border text-[11px] font-bold ${isJurnalManageMode ? 'border-amber-300 bg-amber-100 text-amber-900' : 'border-slate-300 bg-white text-slate-600'}">
+                            ${isJurnalManageMode ? 'Mode Ubah &amp; Hapus Aktif' : 'Aktifkan Ubah &amp; Hapus'}
+                        </button>
                         <button type="button" onclick="openAddJurnalModal()" class="px-3.5 py-2 rounded-xl border border-sky-300 border-b-4 border-b-indigo-800 bg-gradient-to-b from-sky-400 via-blue-500 to-indigo-600 text-white text-xs font-extrabold shadow-lg shadow-blue-300/60 transition-all hover:from-sky-300 hover:via-blue-500 hover:to-indigo-500 active:translate-y-0.5 active:border-b-2 active:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 focus-visible:ring-offset-2">
                             + Transaksi Baru
                         </button>
@@ -2976,7 +3210,7 @@ function renderJurnalView() {
                 </div>
             </div>
 
-            <div id="jurnal-filter-body" class="${isJurnalFilterCollapsed ? 'hidden' : 'space-y-3 pt-1'}">
+            <div class="space-y-2 pt-1">
                 <div class="relative">
                     <input type="text"
                         id="jurnal-search-input"
@@ -2989,7 +3223,7 @@ function renderJurnalView() {
                     </svg>
                 </div>
 
-                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                <div class="grid grid-cols-2 gap-2">
                     <div>
                         <label class="block text-[10px] font-bold text-slate-500 mb-0.5">Tahun</label>
                         <select onchange="setJurnalFilter('year', this.value)" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-bold bg-white text-slate-800 outline-none">
@@ -3017,6 +3251,10 @@ function renderJurnalView() {
                         </select>
                     </div>
 
+                </div>
+            </div>
+            <div id="jurnal-filter-body" class="${isJurnalFilterCollapsed ? 'hidden' : 'space-y-3 pt-1'}">
+                <div class="grid grid-cols-2 gap-2">
                     <div>
                         <label class="block text-[10px] font-bold text-slate-500 mb-0.5">Jenis Kas</label>
                         <select onchange="setJurnalFilter('type', this.value)" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-bold bg-white text-slate-800 outline-none">
@@ -3086,6 +3324,7 @@ function renderJurnalView() {
             </div>
         </div>
 
+        ${renderTakziahReconciliationNotice()}
         <!-- TABEL JURNAL KAS AKUNTANSI -->
         <div class="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-xs">
             <div id="jurnal-table-scroll-container" class="overflow-x-auto no-scrollbar">
@@ -3114,7 +3353,7 @@ function renderJurnalView() {
                             const catBadgeCls = getJurnalCategoryBadgeClass(item.category);
                             const rowBg = idx % 2 === 1 ? 'bg-slate-100/75' : 'bg-white';
                             return `
-                                <tr class="${rowBg} hover:bg-emerald-50/80 transition-colors ${isAdmin && !isTakziahLinked ? 'cursor-pointer' : ''}" ${isAdmin && !isTakziahLinked ? `onclick="if (!event.target.closest('button')) openEditJurnalModal('${item.id}')"` : ''}>
+                                <tr class="${rowBg} hover:bg-emerald-50/80 transition-colors ${canManageRows && !isTakziahLinked ? 'cursor-pointer' : ''}" ${canManageRows && !isTakziahLinked ? `onclick="if (!event.target.closest('button')) openEditJurnalModal('${item.id}')"` : ''}>
                                     <td class="py-2.5 px-2.5 text-center text-slate-500 font-bold border-r border-slate-200/80">
                                         ${item.no}
                                     </td>
@@ -3127,7 +3366,7 @@ function renderJurnalView() {
                                             <span class="inline-block px-1.5 py-0.5 rounded text-[10px] font-bold ${catBadgeCls}">
                                                 ${escapeHtml(item.category)}
                                             </span>
-                                            ${isAdmin ? `
+                                            ${canManageRows ? `
                                                 <div class="inline-flex items-center gap-1.5 no-print" onclick="event.stopPropagation()">
                                                     <button type="button" onclick="openEditJurnalModal('${item.id}')" ${isTakziahLinked ? 'disabled title="Ubah transaksi ini dari tabel Iuran Takziah"' : `title="Ubah Transaksi #${item.no}"`} class="px-2 py-0.5 rounded-md ${isTakziahLinked ? 'bg-slate-100 text-slate-400 cursor-not-allowed' : 'bg-amber-50 hover:bg-amber-100 text-amber-800'} text-[10px] font-bold border border-amber-300 transition-colors inline-flex items-center gap-1 shadow-2xs">
                                                         <svg class="w-3 h-3 text-amber-700" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>

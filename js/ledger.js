@@ -309,7 +309,6 @@ async function syncInitialData(showNotification = false) {
             if (s.takziah_data && typeof s.takziah_data === 'object' && Array.isArray(s.takziah_data.members)) {
                 takziahState = s.takziah_data;
                 saveTakziahState(true);
-                if (currentMainView === 'takziah') renderTakziahView();
             }
             if (Array.isArray(s.jurnal_kas_data) && s.jurnal_kas_data.length > 0) {
                 jurnalKasState = s.jurnal_kas_data;
@@ -317,6 +316,7 @@ async function syncInitialData(showNotification = false) {
                 if (typeof renumberJurnalTransactionsByDate === 'function') renumberJurnalTransactionsByDate();
                 if (currentMainView === 'jurnal') renderJurnalView();
             }
+            if (currentMainView === 'takziah') renderTakziahView();
             if (Array.isArray(s.jurnal_kas_categories)) {
                 jurnalKasCategories = s.jurnal_kas_categories.filter(category => typeof category === 'string' && category.trim());
                 if (typeof saveJurnalCategoryState === 'function') saveJurnalCategoryState(true);
